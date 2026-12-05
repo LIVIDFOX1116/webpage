@@ -12,6 +12,9 @@
 <link rel="icon" href="favicon.ico">
 <meta name="theme-color" content="#1a1f2e">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="supabase-config.js"></script>
+<script src="app-data.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
 <!-- THREE.js (WAVES/FOG/NET) / p5.js (TOPOLOGY) and the 4 Vanta effect
      bundles are no longer preloaded here -- only the active background
@@ -1025,43 +1028,58 @@ function startVanta(bgKey) {
 }
 
 /* ════════════════════════════════════════
-   AUTH
+   AUTH + DATA (Supabase)
 ════════════════════════════════════════ */
-function getUser(){ try{ return JSON.parse(localStorage.getItem("currentUser")||"null"); }catch{ return null; } }
-const _rawUser = getUser();
-/* Fallback keeps CU.username etc. safe to read below while the
-   redirect below is in flight (assigning location.href doesn't halt
-   script execution) -- previously threw a TypeError on every logged-out visit. */
-const CU = _rawUser || { username:"", displayName:"" };
-if (!_rawUser) location.href = "login.html";
+let CU = { id:null, email:"", displayName:"" };
+let _projects = [];
+let _notes = [];
+let _prefs = {};
+const loadP = () => _projects;
+const loadN = () => _notes;
+const loadPref = () => _prefs;
+
+async function persistPrefs(patch) {
+  _prefs = Object.assign({}, _prefs, patch);
+  const ok = await savePrefs(patch);
+  if (!ok) toast("⚠ Couldn't save preference.","error");
+}
 
 function confirmSignOut() {
-  conf("Sign out?", "You can sign back in anytime with your username and password.", () => {
-    localStorage.removeItem("currentUser"); location.href = "login.html";
+  conf("Sign out?", "You can sign back in anytime with your email and password.", async () => {
+    await signOutUser(); location.href = "login.html";
   });
 }
 document.getElementById("signOutBtn").addEventListener("click", confirmSignOut);
 document.getElementById("settingsBtn").addEventListener("click", () => {
-  document.getElementById("s_displayName").value = CU.displayName || CU.username;
+  document.getElementById("s_displayName").value = CU.displayName;
   openModal("settingsModal");
 });
 
-/* 
-   STORAGE (per-user)
- */
-const SK = `projects_${CU.username}`;
-const NK = `notes_${CU.username}`;
-const PK = `prefs_${CU.username}`;
-function safeSet(key, value) {
-  try { localStorage.setItem(key, value); return true; }
-  catch(e) { console.error("Storage write failed:", e); toast("⚠ Couldn't save — storage may be full.","error"); return false; }
+/* One-time offer to bring in data saved locally by the pre-Supabase
+   version of this app, so it isn't silently stranded on this device. */
+async function offerLegacyImport() {
+  const legacy = findLegacyLocalData();
+  if (!legacy.length || _projects.length) return;
+  const first = legacy[0];
+  conf("Import your local data?",
+    `Found ${first.projects.length} project(s) saved locally on this device from before cloud sync. Bring them into your account?`,
+    async () => {
+      _projects = await replaceAllProjects(first.projects);
+      _notes = await replaceAllNotes(first.notes);
+      refresh();
+      toast("Local data imported ✓","success");
+    });
 }
-const loadP  = () => JSON.parse(localStorage.getItem(SK)||"[]");
-const saveP  = d  => safeSet(SK, JSON.stringify(d));
-const loadN  = () => JSON.parse(localStorage.getItem(NK)||"[]");
-const saveN  = n  => safeSet(NK, JSON.stringify(n));
-const loadPref = () => JSON.parse(localStorage.getItem(PK)||"{}");
-const savePref = p => safeSet(PK, JSON.stringify(p));
+
+async function initApp() {
+  const session = await requireSession("login.html");
+  if (!session) return false;
+  CU = { id: session.user.id, email: session.user.email, displayName: sessionDisplayName(session) };
+  _prefs = await getPrefs();
+  _projects = await listProjects();
+  _notes = await listNotes();
+  return true;
+}
 
 /* 
    TOAST
@@ -1126,21 +1144,21 @@ function applyPrefs() {
 }
 
 function setTheme(t, el) {
-  const p=loadPref(); p.theme=t; savePref(p);
   document.documentElement.dataset.theme=t;
   document.querySelectorAll(".theme-opt").forEach(x=>x.classList.toggle("on",x.dataset.t===t));
   toast(t==="dark"?"🌙 Dark mode on":"☀️ Light mode on","info");
+  persistPrefs({theme:t});
 }
 function setBg(bg, el) {
-  const p=loadPref(); p.bg=bg; savePref(p);
   document.querySelectorAll(".bg-opt").forEach(x=>x.classList.toggle("on",x.dataset.bg===bg));
   startVanta(bg);
   toast("Background updated","success");
+  persistPrefs({bg});
 }
 function setAccent(a, el) {
-  const p=loadPref(); p.accent=a; savePref(p);
   document.documentElement.dataset.accent=a;
   document.querySelectorAll(".accent-swatch").forEach(x=>x.classList.toggle("on",x.dataset.a===a));
+  persistPrefs({accent:a});
 }
 
 /* ════════════════════════════════════════
@@ -1153,22 +1171,20 @@ function switchStab(btn, contentId) {
   document.getElementById(contentId).classList.add("on");
 }
 
-function saveDisplayName() {
+async function saveDisplayName() {
   const v = document.getElementById("s_displayName").value.trim();
   if(!v){ toast("Enter a name.","warn"); return; }
   CU.displayName = v;
-  localStorage.setItem("currentUser", JSON.stringify(CU));
-  const users = JSON.parse(localStorage.getItem("users")||"[]");
-  const u = users.find(x=>x.username===CU.username);
-  if(u){ u.displayName=v; localStorage.setItem("users",JSON.stringify(users)); }
-  renderWelcome(); toast("Name updated ✓","success");
+  const ok = await setDisplayNameRemote(v);
+  renderWelcome();
+  toast(ok?"Name updated ✓":"⚠ Couldn't save.", ok?"success":"error");
 }
 
 /* ════════════════════════════════════════
    WELCOME
 ════════════════════════════════════════ */
 function renderWelcome() {
-  const name = CU.displayName || CU.username || "there";
+  const name = CU.displayName || "there";
   document.getElementById("greetTxt").innerHTML = `<strong>${greeting()}, ${name}</strong> 👋`;
   const projects=loadP(); let total=0,done=0,done7=0,overdue=0;
   const ago7 = Date.now()-7*86400000;
@@ -1285,10 +1301,11 @@ function renderFocus(list) {
 }
 
 function toggleTaskDone(pid,tid,checked) {
-  const projects=loadP(), p=projects.find(x=>x.id===pid); if(!p)return;
+  const p=_projects.find(x=>x.id===pid); if(!p)return;
   const t=(p.tasks||[]).find(x=>x.id===tid); if(!t)return;
   t.done=!!checked; t.doneAt=t.done?Date.now():null;
-  saveP(projects); refresh(); if(checked)toast("Task complete ✓","success");
+  refresh(); if(checked)toast("Task complete ✓","success");
+  updateProject(pid, { tasks: p.tasks }).then(ok=>{ if(!ok) toast("⚠ Couldn't save.","error"); });
 }
 
 /* ════════════════════════════════════════
@@ -1378,18 +1395,19 @@ function renderProjects() {
    PROJECT MUTATIONS
 ════════════════════════════════════════ */
 function openNewProjectModal(){ document.getElementById("npName").value=""; document.getElementById("npDesc").value=""; document.getElementById("npDeadline").value=""; openModal("newProjectModal"); setTimeout(()=>document.getElementById("npName").focus(),80); }
-function saveNewProject(){
+async function saveNewProject(){
   const name=document.getElementById("npName").value.trim();
   if(!name){toast("Enter a project name.","warn");return;}
   const desc=document.getElementById("npDesc").value.trim();
   const deadline=document.getElementById("npDeadline").value||null;
-  const projects=loadP(), id=uid();
-  projects.push({id,name,description:desc,deadline,tasks:[],references:[],pinned:false,createdAt:Date.now()});
-  saveP(projects); closeModal("newProjectModal"); location.href=`project.html?id=${id}`;
+  const created = await createProject({ name, description:desc, deadline });
+  if(!created){ toast("⚠ Couldn't create project.","error"); return; }
+  _projects.unshift(created);
+  closeModal("newProjectModal"); location.href=`project.html?id=${created.id}`;
 }
 let _editingProjectIdx = null;
 function openEditProjectModal(idx){
-  const p = loadP()[idx];
+  const p = _projects[idx];
   _editingProjectIdx = idx;
   document.getElementById("epName").value = p.name;
   document.getElementById("epDesc").value = p.description||"";
@@ -1397,26 +1415,32 @@ function openEditProjectModal(idx){
   openModal("editProjectModal");
   setTimeout(()=>document.getElementById("epName").focus(),80);
 }
-function saveEditProject(){
+async function saveEditProject(){
   const name=document.getElementById("epName").value.trim();
   if(!name){toast("Enter a project name.","warn");return;}
-  const projects=loadP(), p=projects[_editingProjectIdx];
+  const p=_projects[_editingProjectIdx];
   if(!p){closeModal("editProjectModal");return;}
   p.name=name;
   p.description=document.getElementById("epDesc").value.trim();
   p.deadline=document.getElementById("epDeadline").value||null;
-  saveP(projects);
+  const ok = await updateProject(p.id, { name:p.name, description:p.description, deadline:p.deadline });
   closeModal("editProjectModal");
   refresh();
-  toast("Project updated ✓","success");
+  toast(ok?"Project updated ✓":"⚠ Couldn't save.", ok?"success":"error");
 }
 function deleteProject(idx){
-  const name = loadP()[idx].name;
-  conf("Delete project?", `"${name}" and all its tasks will be permanently deleted.`, () => {
-    const p=loadP(); p.splice(idx,1); saveP(p); refresh(); toast("Project deleted","info");
+  const p = _projects[idx];
+  conf("Delete project?", `"${p.name}" and all its tasks will be permanently deleted.`, async () => {
+    const ok = await deleteProjectRemote(p.id);
+    if(!ok){ toast("⚠ Couldn't delete.","error"); return; }
+    _projects.splice(idx,1); refresh(); toast("Project deleted","info");
   });
 }
-function togglePin(idx){ const p=loadP(); p[idx].pinned=!p[idx].pinned; saveP(p); renderProjects(); toast(p[idx].pinned?"📌 Pinned":"Unpinned","info"); }
+function togglePin(idx){
+  const p=_projects[idx]; p.pinned=!p.pinned; renderProjects();
+  toast(p.pinned?"📌 Pinned":"Unpinned","info");
+  updateProject(p.id, { pinned:p.pinned }).then(ok=>{ if(!ok) toast("⚠ Couldn't save.","error"); });
+}
 
 /* ════════════════════════════════════════
    CONFIRM MODAL (replaces native confirm())
@@ -1447,11 +1471,12 @@ function saveQuickTask(){
   const title=document.getElementById("qt_title").value.trim();
   const pid=document.getElementById("qt_project").value;
   if(!title){toast("Enter a task title.","warn");return;}
-  const projects=loadP(), p=projects.find(x=>x.id===pid);
+  const p=_projects.find(x=>x.id===pid);
   if(!p){toast("Select a project.","warn");return;}
   if(!Array.isArray(p.tasks))p.tasks=[];
   p.tasks.push({id:uid(),title,done:false,due:document.getElementById("qt_due").value||null,priority:document.getElementById("qt_priority").value,doneAt:null});
-  saveP(projects); closeModal("quickTaskModal"); refresh(); toast("Task added ✓","success");
+  closeModal("quickTaskModal"); refresh(); toast("Task added ✓","success");
+  updateProject(pid, { tasks:p.tasks }).then(ok=>{ if(!ok) toast("⚠ Couldn't save.","error"); });
 }
 
 /* ════════════════════════════════════════
@@ -1460,8 +1485,11 @@ function saveQuickTask(){
 function saveNote(){
   const t=document.getElementById("noteText").value.trim();
   if(!t){closeModal("noteModal");return;}
-  const notes=loadN(); notes.unshift({id:uid(),text:t,at:Date.now()});
-  saveN(notes); closeModal("noteModal"); renderNotes(); toast("Note saved 📝","success");
+  closeModal("noteModal");
+  createNote(t).then(created=>{
+    if(!created){ toast("⚠ Couldn't save note.","error"); return; }
+    _notes.unshift(created); renderNotes(); toast("Note saved 📝","success");
+  });
 }
 function renderNotes(){
   const grid=document.getElementById("noteGrid");
@@ -1477,7 +1505,13 @@ function renderNotes(){
       <span class="note-del" onclick="deleteNote(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();deleteNote(${i})}" title="Delete" role="button" aria-label="Delete note" tabindex="0">✕</span>
     </div>`).join("");
 }
-function deleteNote(idx){ const n=loadN(); n.splice(idx,1); saveN(n); renderNotes(); }
+function deleteNote(idx){
+  const n=_notes[idx];
+  deleteNoteRemote(n.id).then(ok=>{
+    if(!ok){ toast("⚠ Couldn't delete note.","error"); return; }
+    _notes.splice(idx,1); renderNotes();
+  });
+}
 
 /* ════════════════════════════════════════
    ACTIVITY LOG -- full chronological history,
@@ -1532,7 +1566,7 @@ function renderHeatmap(){
 function exportData(){
   const data={projects:loadP(),notes:loadN(),exportedAt:new Date().toISOString()};
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
-  a.download=`timeline_${CU.username}_${TODAY}.json`; a.click();
+  a.download=`timeline_${CU.email}_${TODAY}.json`; a.click();
   toast("Exported ✓","success");
 }
 document.getElementById("importFile").addEventListener("change",e=>{
@@ -1541,17 +1575,19 @@ document.getElementById("importFile").addEventListener("change",e=>{
     let d;
     try{ d=JSON.parse(ev.target.result); } catch{ toast("Parse error.","error"); e.target.value=""; return; }
     if(!Array.isArray(d.projects)){ toast("Invalid file.","error"); e.target.value=""; return; }
-    conf("Replace current data?", "Importing will overwrite all your current projects, tasks, and notes with the contents of this file.", () => {
-      saveP(d.projects);
-      if(Array.isArray(d.notes)) saveN(d.notes);
+    conf("Replace current data?", "Importing will overwrite all your current projects, tasks, and notes with the contents of this file.", async () => {
+      _projects = await replaceAllProjects(d.projects);
+      if(Array.isArray(d.notes)) _notes = await replaceAllNotes(d.notes);
       refresh();
       toast("Imported ✓","success");
     });
   }; r.readAsText(file); e.target.value="";
 });
 function clearAllData(){
-  conf("Delete ALL data?", "Every project, task, and note will be permanently deleted. This cannot be undone.", () => {
-    saveP([]); saveN([]); refresh(); toast("All data cleared.","info");
+  conf("Delete ALL data?", "Every project, task, and note will be permanently deleted. This cannot be undone.", async () => {
+    _projects = await replaceAllProjects([]);
+    _notes = await replaceAllNotes([]);
+    refresh(); toast("All data cleared.","info");
   });
 }
 
@@ -1605,14 +1641,15 @@ document.addEventListener("keydown",e=>{
     case "q": case "Q": openModal("noteModal"); break;
     case "/":           e.preventDefault(); document.getElementById("searchInput").focus(); break;
     case "?":           openModal("kbdModal"); break;
-    case "s": case "S": document.getElementById("s_displayName").value=CU.displayName||CU.username; openModal("settingsModal"); break;
+    case "s": case "S": document.getElementById("s_displayName").value=CU.displayName; openModal("settingsModal"); break;
     case "b": case "B": document.getElementById("app").classList.toggle("collapsed"); break;
     case "g": case "G": window.scrollTo({top:0,behavior:"smooth"}); break;
     case "d": case "D":
-      const cur=loadPref(); const nt=cur.theme==="dark"?"light":"dark"; cur.theme=nt; savePref(cur);
+      const nt=loadPref().theme==="dark"?"light":"dark";
       document.documentElement.dataset.theme=nt;
       document.querySelectorAll(".theme-opt").forEach(x=>x.classList.toggle("on",x.dataset.t===nt));
-      toast(nt==="dark"?"🌙 Dark mode":"☀️ Light mode","info"); break;
+      toast(nt==="dark"?"🌙 Dark mode":"☀️ Light mode","info");
+      persistPrefs({theme:nt}); break;
     case "Escape": document.querySelectorAll(".modal.open").forEach(m=>m.classList.remove("open")); break;
   }
 });
@@ -1628,9 +1665,12 @@ function refresh(){
 /* ════════════════════════════════════════
    INIT
 ════════════════════════════════════════ */
-window.addEventListener("DOMContentLoaded",()=>{
+window.addEventListener("DOMContentLoaded", async ()=>{
+  const ok = await initApp();
+  if (!ok) return;
   applyPrefs();
   refresh();
+  offerLegacyImport();
 });
 </script>
 </body>

@@ -8,6 +8,9 @@
 <link rel="icon" href="favicon.ico">
 <meta name="theme-color" content="#1a1f2e">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="supabase-config.js"></script>
+<script src="app-data.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.topology.min.js"></script>
@@ -518,45 +521,6 @@ select.fi option{background:var(--bg-base);}
 </div>
 
 <script>
-/* ─── AUTH ─── */
-const _rawUser=(()=>{ try{return JSON.parse(localStorage.getItem("currentUser")||"null")}catch{return null} })();
-/* Fallback keeps _u.username safe to read below while the redirect is
-   in flight (assigning location.href doesn't halt script execution)
-   -- previously threw a TypeError on every logged-out visit. */
-const _u = _rawUser || { username:"" };
-if(!_rawUser) location.href="login.html";
-
-/* ─── THEME + ACCENT ───
-   Pick up the same Settings prefs the dashboard saves, so this page
-   doesn't always force dark regardless of what was chosen there. */
-const _prefs=(()=>{ try{return JSON.parse(localStorage.getItem(`prefs_${_u.username}`)||"{}")}catch{return {}} })();
-document.documentElement.dataset.theme  = _prefs.theme  || "dark";
-document.documentElement.dataset.accent = _prefs.accent || "default";
-
-/* ─── VANTA ───
-   Pinned version (not @latest) and wrapped in try/catch so a blocked
-   or slow CDN -- realistic on mobile data -- degrades to a plain
-   background instead of an uncaught error. Effect type stays
-   TOPOLOGY here (matches login/signup) rather than loading three.js
-   plus 3 more bundles just for this page; "none" is still honored so
-   turning backgrounds off in Settings turns them off everywhere. */
-const ACCENT_HEX={default:0x1a1f2e,navy:0x0d1117,forest:0x0c1a0e,purple:0x160d2b,slate:0x0f1923,ember:0x1f100a};
-addEventListener("DOMContentLoaded",()=>{
-  if(_prefs.bg==="none") return;
-  try{
-    VANTA.TOPOLOGY({el:"#vanta-bg",backgroundColor:ACCENT_HEX[_prefs.accent]||ACCENT_HEX.default,color:0x5a7fbf,mouseControls:true,touchControls:true,minHeight:200,minWidth:200});
-  }catch(e){ console.error("Vanta init failed:",e); }
-});
-
-/* ─── STORAGE ─── */
-const SK=`projects_${_u.username}`;
-function safeSet(key, value) {
-  try { localStorage.setItem(key, value); return true; }
-  catch(e) { console.error("Storage write failed:", e); toast("⚠ Couldn't save — storage may be full.","error"); return false; }
-}
-const loadP=()=>JSON.parse(localStorage.getItem(SK)||"[]");
-const saveP=d=>safeSet(SK,JSON.stringify(d));
-
 /* ─── HELPERS ─── */
 const qsp=n=>new URL(location.href).searchParams.get(n);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -564,24 +528,10 @@ const fd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${Stri
 const TODAY=fd(new Date());
 const esc=s=>{const d=document.createElement("div");d.textContent=s;return d.innerHTML;};
 
-/* ─── STATE ─── */
-const AP=loadP();
-let P=AP.find(p=>p.id===qsp("id"));
-if(!P){
-  // Bad/stale/missing ?id= (e.g. a bookmarked link to a project deleted in
-  // another tab). Fall back to an empty placeholder so the render calls
-  // below don't throw on `P.tasks` before the redirect below has a chance
-  // to fire.
-  toast("Project not found","error");
-  setTimeout(()=>location.href="index.html",900);
-  P={id:null,name:"",tasks:[],references:[]};
-}
-if(!Array.isArray(P.tasks))      P.tasks=[];
-if(!Array.isArray(P.references)) P.references=[];
+/* ─── STATE (populated by initPage() once the session + project load) ─── */
+let AP=[];
+let P={id:null,name:"",tasks:[],references:[]};
 let AF="all", RF="all";
-
-document.getElementById("projTitle").textContent=P.name;
-document.title=`${P.name} — TIMELINE`;
 document.getElementById("taskDue").value=TODAY;
 
 /* ─── TOAST ─── */
@@ -620,7 +570,6 @@ function renderDesc(){
   if(P.description){dt.textContent=P.description;dt.classList.remove("ph");}
   else{dt.textContent="Add a project description…";dt.classList.add("ph");}
 }
-renderDesc();
 
 /* ─── DEADLINE ─── */
 function renderDeadline(){
@@ -631,14 +580,16 @@ function renderDeadline(){
   el.style.display="flex";
   el.textContent=`${isOv?"⚠️ Overdue deadline":"📅 Deadline"}: ${P.deadline}`;
 }
-renderDeadline();
 
 dw.addEventListener("click",()=>{
   if(dt.contentEditable==="true")return;
   if(dt.classList.contains("ph"))dt.textContent="";
   dt.classList.remove("ph");dt.contentEditable="true";dt.focus();
   document.getSelection()?.selectAllChildren(dt);document.getSelection()?.collapseToEnd();
-  const save=()=>{dt.contentEditable="false";P.description=dt.textContent.trim();saveP(AP);renderDesc();};
+  const save=()=>{
+    dt.contentEditable="false";P.description=dt.textContent.trim();renderDesc();
+    updateProject(P.id,{description:P.description}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+  };
   dt.addEventListener("blur",save,{once:true});
   dt.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();dt.blur();}});
 });
@@ -731,7 +682,10 @@ function inlineEdit(el,idx){
   document.getSelection()?.selectAllChildren(el);document.getSelection()?.collapseToEnd();
   function finish(save){
     el.contentEditable="false";
-    if(save){const v=el.textContent.trim();if(v&&v!==orig){P.tasks[idx].title=v;saveP(AP);toast("Updated ✓","success");}else el.textContent=orig;}
+    if(save){const v=el.textContent.trim();if(v&&v!==orig){
+      P.tasks[idx].title=v;toast("Updated ✓","success");
+      updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+    }else el.textContent=orig;}
     else el.textContent=orig;
     renderTasks();
   }
@@ -758,10 +712,10 @@ function saveEditTask(){
   t.title=title;
   t.due=document.getElementById("etDue").value||null;
   t.priority=document.getElementById("etPriority").value;
-  saveP(AP);
   closeModal("editTaskModal");
   renderTasks();
   toast("Task updated ✓","success");
+  updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
 }
 document.getElementById("etTitle").addEventListener("keydown",e=>{ if(e.key==="Enter") saveEditTask(); });
 
@@ -770,31 +724,36 @@ function addTask(){
   const inp=document.getElementById("taskIn"),v=inp.value.trim();
   if(!v){toast("Enter a task title.","warn");inp.focus();return;}
   P.tasks.push({id:uid(),title:v,done:false,due:document.getElementById("taskDue").value||null,priority:document.getElementById("taskPri").value,doneAt:null});
-  saveP(AP);inp.value="";renderTasks();toast("Task added ✓","success");
+  inp.value="";renderTasks();toast("Task added ✓","success");
+  updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
 }
 document.getElementById("taskIn").addEventListener("keydown",e=>{if(e.key==="Enter")addTask();});
 
 function toggleTask(idx,checked){
   P.tasks[idx].done=checked;P.tasks[idx].doneAt=checked?Date.now():null;
-  saveP(AP);renderTasks();
+  renderTasks();
   if(checked){const{pct}=computeStats();toast(pct===100?"🎉 Project complete! Amazing!":"Task complete ✓","success");}
+  updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
 }
 function delTask(idx){
   conf("Delete task?",`"${P.tasks[idx].title}" will be permanently removed.`,()=>{
-    P.tasks.splice(idx,1);saveP(AP);renderTasks();toast("Task deleted","info");
+    P.tasks.splice(idx,1);renderTasks();toast("Task deleted","info");
+    updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
   });
 }
 function markAllDone(){
   const n=P.tasks.filter(t=>!t.done).length;
   if(!n){toast("All tasks already done!","info");return;}
   P.tasks.forEach(t=>{if(!t.done){t.done=true;t.doneAt=Date.now();}});
-  saveP(AP);renderTasks();toast(`✓ ${n} tasks done`,"success");
+  renderTasks();toast(`✓ ${n} tasks done`,"success");
+  updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
 }
 function clearDone(){
   const n=P.tasks.filter(t=>t.done).length;
   if(!n){toast("No completed tasks.","info");return;}
   conf("Clear completed tasks?",`${n} completed task(s) will be permanently removed.`,()=>{
-    P.tasks=P.tasks.filter(t=>!t.done);saveP(AP);renderTasks();toast(`Cleared ${n} tasks`,"info");
+    P.tasks=P.tasks.filter(t=>!t.done);renderTasks();toast(`Cleared ${n} tasks`,"info");
+    updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
   });
 }
 document.querySelectorAll(".ftab").forEach(b=>{
@@ -819,18 +778,19 @@ function saveEditProject(){
   P.name=name;
   P.description=document.getElementById("epDesc").value.trim();
   P.deadline=document.getElementById("epDeadline").value||null;
-  saveP(AP);
   closeModal("editProjModal");
   document.getElementById("projTitle").textContent=P.name;
   document.title=`${P.name} — TIMELINE`;
   renderDesc(); renderDeadline();
   toast("Project updated ✓","success");
+  updateProject(P.id,{name:P.name,description:P.description,deadline:P.deadline}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
 }
 document.getElementById("renameBtn").addEventListener("click", openEditProjectModal);
 document.getElementById("epName").addEventListener("keydown",e=>{ if(e.key==="Enter") saveEditProject(); });
 document.getElementById("deleteBtn").addEventListener("click",()=>{
-  conf("Delete project?",`"${P.name}" and all its tasks will be permanently deleted.`,()=>{
-    const i=AP.findIndex(p=>p.id===P.id);if(i>=0){AP.splice(i,1);saveP(AP);}
+  conf("Delete project?",`"${P.name}" and all its tasks will be permanently deleted.`,async ()=>{
+    const ok = await deleteProjectRemote(P.id);
+    if(!ok){ toast("⚠ Couldn't delete.","error"); return; }
     location.href="index.html";
   });
 });
@@ -871,11 +831,11 @@ function addRef(){
   const ytId=getYtId(raw);
   const lbl=label||(()=>{try{return new URL(raw).hostname.replace("www.","");}catch{return raw;}})();
   P.references.push({id:uid(),url:raw,label:lbl,type,ytId:ytId||null,addedAt:Date.now()});
-  saveP(AP);
   document.getElementById("refUrl").value="";
   document.getElementById("refLabel").value="";
   document.getElementById("refType").value="auto";
   renderRefs();toast("Reference added ✓","success");
+  updateProject(P.id,{references:P.references}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
 }
 document.getElementById("refUrl").addEventListener("keydown",e=>{if(e.key==="Enter")addRef();});
 
@@ -926,7 +886,8 @@ function renderRefs(){
     card.querySelector(".ra.del").addEventListener("click",e=>{
       e.stopPropagation();
       conf("Remove reference?",`"${r.label}" will be removed from this project.`,()=>{
-        P.references.splice(ri,1);saveP(AP);renderRefs();toast("Reference removed","info");
+        P.references.splice(ri,1);renderRefs();toast("Reference removed","info");
+        updateProject(P.id,{references:P.references}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
       });
     });
     list.appendChild(card);
@@ -942,9 +903,54 @@ document.querySelectorAll(".rtab").forEach(b=>{
   });
 });
 
-/* ─── INIT ─── */
-renderTasks();
-renderRefs();
+/* ─── VANTA ───
+   Pinned version (not @latest) and wrapped in try/catch so a blocked
+   or slow CDN -- realistic on mobile data -- degrades to a plain
+   background instead of an uncaught error. Effect type stays
+   TOPOLOGY here (matches login/signup) rather than loading three.js
+   plus 3 more bundles just for this page; "none" is still honored so
+   turning backgrounds off in Settings turns them off everywhere. */
+const ACCENT_HEX={default:0x1a1f2e,navy:0x0d1117,forest:0x0c1a0e,purple:0x160d2b,slate:0x0f1923,ember:0x1f100a};
+function initVanta(prefs){
+  if(prefs.bg==="none") return;
+  try{
+    VANTA.TOPOLOGY({el:"#vanta-bg",backgroundColor:ACCENT_HEX[prefs.accent]||ACCENT_HEX.default,color:0x5a7fbf,mouseControls:true,touchControls:true,minHeight:200,minWidth:200});
+  }catch(e){ console.error("Vanta init failed:",e); }
+}
+
+/* ─── INIT ───
+   Pick up the saved theme/accent prefs (same ones Settings saves on
+   the dashboard) and load this project from Supabase before rendering. */
+async function initPage(){
+  const session = await requireSession("login.html");
+  if(!session) return;
+
+  const prefs = await getPrefs();
+  document.documentElement.dataset.theme  = prefs.theme  || "dark";
+  document.documentElement.dataset.accent = prefs.accent || "default";
+  initVanta(prefs);
+
+  AP = await listProjects();
+  const found = AP.find(p=>p.id===qsp("id"));
+  if(!found){
+    // Bad/stale/missing ?id= (e.g. a bookmarked link to a project
+    // deleted elsewhere).
+    toast("Project not found","error");
+    setTimeout(()=>location.href="index.html",900);
+    return;
+  }
+  P = found;
+  if(!Array.isArray(P.tasks))      P.tasks=[];
+  if(!Array.isArray(P.references)) P.references=[];
+
+  document.getElementById("projTitle").textContent=P.name;
+  document.title=`${P.name} — TIMELINE`;
+  renderDesc();
+  renderDeadline();
+  renderTasks();
+  renderRefs();
+}
+window.addEventListener("DOMContentLoaded", initPage);
 </script>
 </body>
 </html>

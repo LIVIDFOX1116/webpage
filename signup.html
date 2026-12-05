@@ -8,6 +8,9 @@
 <link rel="icon" href="favicon.ico">
 <meta name="theme-color" content="#1a1f2e">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="supabase-config.js"></script>
+<script src="app-data.js"></script>
 
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
@@ -220,12 +223,12 @@ body { font-family: "Roboto", sans-serif; color: #fff; min-height: 100vh; overfl
     <div class="form-sub">Get started free — no credit card required</div>
 
     <form id="signupForm" novalidate>
-      <!-- Username -->
+      <!-- Email -->
       <div class="input-group">
-        <label for="su_username">Username</label>
+        <label for="su_username">Email</label>
         <div class="input-wrap" id="wrap-username">
           <span class="icon">👤</span>
-          <input id="su_username" type="text" placeholder="Choose a username" autocomplete="username" required />
+          <input id="su_username" type="email" placeholder="you@example.com" autocomplete="email" required />
         </div>
         <div class="field-hint" id="hint-username"></div>
       </div>
@@ -320,21 +323,10 @@ window.addEventListener("DOMContentLoaded", () => {
 });
 
 /* Redirect if already signed in */
-try {
-  const me = JSON.parse(localStorage.getItem("currentUser") || "null");
-  if (me) window.location.href = "index.html";
-} catch {}
-
-/* Storage */
-function getUsers() { try { return JSON.parse(localStorage.getItem("users") || "[]"); } catch { return []; } }
-function saveUsers(u) { localStorage.setItem("users", JSON.stringify(u)); }
-function setCurrentUser(u) { localStorage.setItem("currentUser", JSON.stringify(u)); }
-
-async function hashText(text) {
-  const enc = new TextEncoder().encode(text);
-  const buf = await crypto.subtle.digest("SHA-256", enc);
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-}
+(async () => {
+  const session = await getSession();
+  if (session) window.location.href = "index.html";
+})();
 
 /* Password toggles */
 function makeToggle(btnId, inputId) {
@@ -400,27 +392,18 @@ function validateConfirm() {
 }
 document.getElementById("su_confirm").addEventListener("input", validateConfirm);
 
-/* Username availability check */
+/* Email format check (live) */
 document.getElementById("su_username").addEventListener("input", () => {
   const val = document.getElementById("su_username").value.trim();
   const hint = document.getElementById("hint-username");
   const wrap = document.getElementById("wrap-username");
   if (!val) { hint.textContent = ""; wrap.classList.remove("has-error","has-success"); return; }
-  if (val.length < 3) {
-    hint.textContent = "Username must be at least 3 characters"; hint.className = "field-hint err";
-    wrap.classList.add("has-error"); wrap.classList.remove("has-success"); return;
-  }
-  if (!/^[a-zA-Z0-9_]+$/.test(val)) {
-    hint.textContent = "Only letters, numbers and underscores"; hint.className = "field-hint err";
-    wrap.classList.add("has-error"); wrap.classList.remove("has-success"); return;
-  }
-  const users = getUsers();
-  const taken = users.some(u => u.username.toLowerCase() === val.toLowerCase());
-  if (taken) {
-    hint.textContent = "✗ Username already taken"; hint.className = "field-hint err";
+  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
+  if (!valid) {
+    hint.textContent = "Enter a valid email address"; hint.className = "field-hint err";
     wrap.classList.add("has-error"); wrap.classList.remove("has-success");
   } else {
-    hint.textContent = "✓ Username available"; hint.className = "field-hint ok";
+    hint.textContent = "✓ Looks good"; hint.className = "field-hint ok";
     wrap.classList.remove("has-error"); wrap.classList.add("has-success");
   }
 });
@@ -443,32 +426,39 @@ form.addEventListener("submit", async (e) => {
   e.preventDefault();
   clearError();
 
-  const username = document.getElementById("su_username").value.trim();
+  const email = document.getElementById("su_username").value.trim();
   const displayName = document.getElementById("su_displayName").value.trim();
   const pwd = document.getElementById("su_password").value;
   const confirm = document.getElementById("su_confirm").value;
 
-  if (!username || username.length < 3) { showError("Username must be at least 3 characters."); return; }
-  if (!/^[a-zA-Z0-9_]+$/.test(username)) { showError("Username can only contain letters, numbers, and underscores."); return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showError("Enter a valid email address."); return; }
   if (pwd.length < 6) { showError("Password must be at least 6 characters."); return; }
   if (pwd !== confirm) { showError("Passwords do not match."); return; }
-
-  const users = getUsers();
-  if (users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
-    showError("That username is already taken. Try another."); return;
-  }
 
   btn.disabled = true;
   btn.classList.add("loading");
 
   try {
-    const passwordHash = await hashText(pwd);
-    const newUser = { username, displayName: displayName || username, passwordHash, joinedAt: Date.now() };
-    users.push(newUser);
-    saveUsers(users);
-    setCurrentUser({ username, displayName: newUser.displayName, remember: true, loginAt: Date.now() });
-    btn.querySelector(".btn-text").textContent = "Account created! 🎉";
-    setTimeout(() => window.location.href = "index.html", 600);
+    const { data, error } = await sb.auth.signUp({
+      email, password: pwd,
+      options: { data: { display_name: displayName || email.split("@")[0] } }
+    });
+
+    if (error) {
+      showError(error.message);
+      btn.disabled = false;
+      btn.classList.remove("loading");
+      return;
+    }
+
+    if (data.session) {
+      btn.querySelector(".btn-text").textContent = "Account created! 🎉";
+      setTimeout(() => window.location.href = "index.html", 600);
+    } else {
+      btn.disabled = false;
+      btn.classList.remove("loading");
+      showError("Account created — check your email to confirm it, then sign in.");
+    }
   } catch (err) {
     showError("Something went wrong. Please try again.");
     btn.disabled = false;
