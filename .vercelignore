@@ -1,0 +1,6 @@
+# The MCP server is a local-only process (stdio), not a web service --
+# it has no business being deployed to Vercel.
+mcp-server/
+
+# One-time setup script for the Supabase SQL Editor, not app code.
+supabase_schema.sql
