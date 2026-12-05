@@ -7,7 +7,7 @@
 
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.topology.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.topology.min.js"></script>
 
 <style>
 :root {
@@ -266,7 +266,7 @@ body { font-family: "Roboto", sans-serif; color: #fff; min-height: 100vh; overfl
 
     <form id="loginForm" novalidate>
       <div class="input-group">
-        <label>Username</label>
+        <label for="username">Username</label>
         <div class="input-wrap" id="wrap-username">
           <span class="icon">👤</span>
           <input id="username" type="text" placeholder="Enter your username" autocomplete="username" required />
@@ -274,11 +274,11 @@ body { font-family: "Roboto", sans-serif; color: #fff; min-height: 100vh; overfl
       </div>
 
       <div class="input-group">
-        <label>Password</label>
+        <label for="password">Password</label>
         <div class="input-wrap" id="wrap-password">
           <span class="icon">🔒</span>
           <input id="password" type="password" placeholder="Enter your password" autocomplete="current-password" required />
-          <span class="toggle-pw" id="togglePw" title="Show/hide password">👁</span>
+          <span class="toggle-pw" id="togglePw" title="Show/hide password" role="button" aria-label="Show password" tabindex="0">👁</span>
         </div>
       </div>
 
@@ -325,12 +325,15 @@ body { font-family: "Roboto", sans-serif; color: #fff; min-height: 100vh; overfl
 </div>
 
 <script>
-/* VANTA */
+/* VANTA -- try/catch so a blocked/offline CDN (realistic on mobile
+   data) degrades to a plain background instead of an uncaught error */
 window.addEventListener("DOMContentLoaded", () => {
-  VANTA.TOPOLOGY({
-    el: "#vanta-bg", backgroundColor: 0x1a1f2e, color: 0x5a7fbf,
-    mouseControls: true, touchControls: true, minHeight: 200, minWidth: 200,
-  });
+  try {
+    VANTA.TOPOLOGY({
+      el: "#vanta-bg", backgroundColor: 0x1a1f2e, color: 0x5a7fbf,
+      mouseControls: true, touchControls: true, minHeight: 200, minWidth: 200,
+    });
+  } catch (e) { console.error("Vanta init failed:", e); }
 });
 
 /* Redirect if already logged in */
@@ -350,12 +353,14 @@ async function hashText(text) {
 }
 
 /* Password toggle */
-document.getElementById("togglePw").addEventListener("click", () => {
+function togglePwVisibility() {
   const inp = document.getElementById("password");
   const tog = document.getElementById("togglePw");
-  if (inp.type === "password") { inp.type = "text"; tog.textContent = "🙈"; }
-  else { inp.type = "password"; tog.textContent = "👁"; }
-});
+  if (inp.type === "password") { inp.type = "text"; tog.textContent = "🙈"; tog.setAttribute("aria-label","Hide password"); }
+  else { inp.type = "password"; tog.textContent = "👁"; tog.setAttribute("aria-label","Show password"); }
+}
+document.getElementById("togglePw").addEventListener("click", togglePwVisibility);
+document.getElementById("togglePw").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); togglePwVisibility(); } });
 
 /* Show error */
 function showError(msg) {

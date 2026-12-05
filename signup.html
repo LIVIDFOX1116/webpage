@@ -7,7 +7,7 @@
 
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.topology.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.topology.min.js"></script>
 
 <style>
 :root {
@@ -207,7 +207,7 @@ body { font-family: "Roboto", sans-serif; color: #fff; min-height: 100vh; overfl
     <form id="signupForm" novalidate>
       <!-- Username -->
       <div class="input-group">
-        <label>Username</label>
+        <label for="su_username">Username</label>
         <div class="input-wrap" id="wrap-username">
           <span class="icon">👤</span>
           <input id="su_username" type="text" placeholder="Choose a username" autocomplete="username" required />
@@ -217,7 +217,7 @@ body { font-family: "Roboto", sans-serif; color: #fff; min-height: 100vh; overfl
 
       <!-- Display name -->
       <div class="input-group">
-        <label>Display name <span style="font-weight:400;text-transform:none;color:#aab;">(optional)</span></label>
+        <label for="su_displayName">Display name <span style="font-weight:400;text-transform:none;color:#aab;">(optional)</span></label>
         <div class="input-wrap">
           <span class="icon">✍️</span>
           <input id="su_displayName" type="text" placeholder="Your name as shown in the app" autocomplete="nickname" />
@@ -226,11 +226,11 @@ body { font-family: "Roboto", sans-serif; color: #fff; min-height: 100vh; overfl
 
       <!-- Password -->
       <div class="input-group">
-        <label>Password</label>
+        <label for="su_password">Password</label>
         <div class="input-wrap" id="wrap-password">
           <span class="icon">🔒</span>
           <input id="su_password" type="password" placeholder="Create a strong password" autocomplete="new-password" required />
-          <span class="toggle-pw" id="togglePw1">👁</span>
+          <span class="toggle-pw" id="togglePw1" role="button" aria-label="Show password" tabindex="0">👁</span>
         </div>
         <!-- Strength bar -->
         <div class="strength-bar-wrap" id="strengthBar">
@@ -250,11 +250,11 @@ body { font-family: "Roboto", sans-serif; color: #fff; min-height: 100vh; overfl
 
       <!-- Confirm password -->
       <div class="input-group">
-        <label>Confirm password</label>
+        <label for="su_confirm">Confirm password</label>
         <div class="input-wrap" id="wrap-confirm">
           <span class="icon">✅</span>
           <input id="su_confirm" type="password" placeholder="Re-enter your password" autocomplete="new-password" required />
-          <span class="toggle-pw" id="togglePw2">👁</span>
+          <span class="toggle-pw" id="togglePw2" role="button" aria-label="Show password" tabindex="0">👁</span>
         </div>
         <div class="field-hint" id="hint-confirm"></div>
       </div>
@@ -293,12 +293,15 @@ body { font-family: "Roboto", sans-serif; color: #fff; min-height: 100vh; overfl
 </div>
 
 <script>
-/* VANTA */
+/* VANTA -- try/catch so a blocked/offline CDN (realistic on mobile
+   data) degrades to a plain background instead of an uncaught error */
 window.addEventListener("DOMContentLoaded", () => {
-  VANTA.TOPOLOGY({
-    el: "#vanta-bg", backgroundColor: 0x1a1f2e, color: 0x5a7fbf,
-    mouseControls: true, touchControls: true, minHeight: 200, minWidth: 200,
-  });
+  try {
+    VANTA.TOPOLOGY({
+      el: "#vanta-bg", backgroundColor: 0x1a1f2e, color: 0x5a7fbf,
+      mouseControls: true, touchControls: true, minHeight: 200, minWidth: 200,
+    });
+  } catch (e) { console.error("Vanta init failed:", e); }
 });
 
 /* Redirect if already signed in */
@@ -320,12 +323,14 @@ async function hashText(text) {
 
 /* Password toggles */
 function makeToggle(btnId, inputId) {
-  document.getElementById(btnId).addEventListener("click", () => {
+  const toggle = () => {
     const inp = document.getElementById(inputId);
     const tog = document.getElementById(btnId);
-    if (inp.type === "password") { inp.type = "text"; tog.textContent = "🙈"; }
-    else { inp.type = "password"; tog.textContent = "👁"; }
-  });
+    if (inp.type === "password") { inp.type = "text"; tog.textContent = "🙈"; tog.setAttribute("aria-label","Hide password"); }
+    else { inp.type = "password"; tog.textContent = "👁"; tog.setAttribute("aria-label","Show password"); }
+  };
+  document.getElementById(btnId).addEventListener("click", toggle);
+  document.getElementById(btnId).addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
 }
 makeToggle("togglePw1", "su_password");
 makeToggle("togglePw2", "su_confirm");

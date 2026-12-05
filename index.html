@@ -13,10 +13,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
 <!-- p5.js required by TOPOLOGY -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.topology.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.waves.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.fog.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.net.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.topology.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.waves.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.fog.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.net.min.js"></script>
 
 <style>
 /* ══════════════════════════════════════════
@@ -553,7 +553,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
     <div class="brand">
       <span class="brand-dot"></span>
       <span class="brand-name">TIMELINE</span>
-      <button class="toggle-btn" id="toggleSidebar" title="Toggle sidebar">☰</button>
+      <button class="toggle-btn" id="toggleSidebar" title="Toggle sidebar" aria-label="Toggle sidebar">☰</button>
     </div>
 
     <!-- Nav links -->
@@ -574,10 +574,10 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
         <span class="ni material-icons-outlined">description</span><span class="nl">Notes</span>
       </a>
       <div class="nav-sep"></div>
-      <button class="nav-item" data-tip="New Project" onclick="openModal('newProjectModal')">
+      <button class="nav-item" data-tip="New Project" onclick="openNewProjectModal()">
         <span class="ni material-icons-outlined">add</span><span class="nl">New Project</span>
       </button>
-      <button class="nav-item" data-tip="Quick Task" onclick="openModal('quickTaskModal')">
+      <button class="nav-item" data-tip="Quick Task" onclick="openQuickTaskModal()">
         <span class="ni material-icons-outlined">check_circle</span><span class="nl">Quick Task</span>
       </button>
     </nav>
@@ -603,7 +603,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 
     <!-- HERO -->
     <header class="hero" id="dashboard">
-      <button class="hero-mob-menu" id="mobMenuBtn"><span class="material-icons-outlined">menu</span></button>
+      <button class="hero-mob-menu" id="mobMenuBtn" aria-label="Open navigation menu"><span class="material-icons-outlined">menu</span></button>
       <h1>TIMELINE</h1>
       <div class="subtitle">your personal project planner</div>
     </header>
@@ -617,8 +617,8 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
           <div class="pills" id="welcomePills"></div>
         </div>
         <div class="quick-btns">
-          <button class="btn primary" onclick="openModal('newProjectModal')">＋ New Project</button>
-          <button class="btn" onclick="openModal('quickTaskModal')">＋ Task</button>
+          <button class="btn primary" onclick="openNewProjectModal()">＋ New Project</button>
+          <button class="btn" onclick="openQuickTaskModal()">＋ Task</button>
           <button class="btn" onclick="scrollToId('calendar')"><span class="material-icons-outlined">calendar_month</span> My Week</button>
         </div>
       </section>
@@ -663,7 +663,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
               <option value="completion">Completion %</option>
               <option value="status">Status</option>
             </select>
-            <button class="btn primary" onclick="openModal('newProjectModal')">＋ Add</button>
+            <button class="btn primary" onclick="openNewProjectModal()">＋ Add</button>
           </div>
         </div>
         <div class="filter-bar">
@@ -711,8 +711,8 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 <div class="fab" id="fab">
   <div class="fab-main" onclick="toggleFab()">＋</div>
   <div class="fab-radial">
-    <button class="rbtn" onclick="openModal('newProjectModal');closeFab()">📁 New Project</button>
-    <button class="rbtn" onclick="openModal('quickTaskModal');closeFab()">📝 Quick Task</button>
+    <button class="rbtn" onclick="openNewProjectModal();closeFab()">📁 New Project</button>
+    <button class="rbtn" onclick="openQuickTaskModal();closeFab()">📝 Quick Task</button>
     <button class="rbtn" onclick="openModal('noteModal');closeFab()">🗒 Quick Note</button>
   </div>
 </div>
@@ -723,11 +723,11 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 <div class="modal" id="newProjectModal">
   <div class="modal-box">
     <h3>📁 New Project</h3>
-    <label class="modal-label">Project name *</label>
+    <label class="modal-label" for="npName">Project name *</label>
     <input class="modal-input" id="npName" placeholder="e.g. Website Redesign" />
-    <label class="modal-label">Description (optional)</label>
+    <label class="modal-label" for="npDesc">Description (optional)</label>
     <input class="modal-input" id="npDesc" placeholder="What is this project about?" />
-    <label class="modal-label">Deadline (optional)</label>
+    <label class="modal-label" for="npDeadline">Deadline (optional)</label>
     <input class="modal-input" id="npDeadline" type="date" />
     <div class="modal-actions">
       <button class="btn primary" onclick="saveNewProject()">Create & Open</button>
@@ -740,13 +740,13 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 <div class="modal" id="quickTaskModal">
   <div class="modal-box">
     <h3>✅ Quick Task</h3>
-    <label class="modal-label">Task title *</label>
+    <label class="modal-label" for="qt_title">Task title *</label>
     <input class="modal-input" id="qt_title" placeholder="What needs to be done?" />
-    <label class="modal-label">Project</label>
+    <label class="modal-label" for="qt_project">Project</label>
     <select class="modal-input" id="qt_project"></select>
-    <label class="modal-label">Due date</label>
+    <label class="modal-label" for="qt_due">Due date</label>
     <input class="modal-input" id="qt_due" type="date" />
-    <label class="modal-label">Priority</label>
+    <label class="modal-label" for="qt_priority">Priority</label>
     <select class="modal-input" id="qt_priority">
       <option value="med">⚡ Medium</option>
       <option value="high">🔴 High</option>
@@ -763,6 +763,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 <div class="modal" id="noteModal">
   <div class="modal-box">
     <h3>🗒 Quick Note</h3>
+    <label class="modal-label" for="noteText" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Note text</label>
     <textarea class="modal-input" id="noteText" rows="5" placeholder="Write something…" style="resize:vertical;"></textarea>
     <div class="modal-actions">
       <button class="btn primary" onclick="saveNote()">Save Note</button>
@@ -809,7 +810,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
     <div class="stab-content on" id="stab-profile">
       <div class="settings-section">
         <h4>Display name</h4>
-        <input class="modal-input" id="s_displayName" placeholder="Your name" />
+        <input class="modal-input" id="s_displayName" placeholder="Your name" aria-label="Display name" />
         <button class="btn primary" onclick="saveDisplayName()">Save name</button>
       </div>
     </div>
@@ -949,8 +950,12 @@ function startVanta(bgKey) {
    AUTH
 ════════════════════════════════════════ */
 function getUser(){ try{ return JSON.parse(localStorage.getItem("currentUser")||"null"); }catch{ return null; } }
-const CU = getUser();
-if (!CU) location.href = "login.html";
+const _rawUser = getUser();
+/* Fallback keeps CU.username etc. safe to read below while the
+   redirect below is in flight (assigning location.href doesn't halt
+   script execution) -- previously threw a TypeError on every logged-out visit. */
+const CU = _rawUser || { username:"", displayName:"" };
+if (!_rawUser) location.href = "login.html";
 
 function confirmSignOut() {
   if (confirm("Sign out of TIMELINE?")) { localStorage.removeItem("currentUser"); location.href = "login.html"; }
@@ -1175,17 +1180,24 @@ function renderFocus(list) {
     box.innerHTML=`<div style="opacity:.55;font-size:14px;padding:8px 0;">No tasks suggested. Add tasks with due dates and click <strong>Suggest</strong>.</div>`;
     return;
   }
-  box.innerHTML=list.map(({p,t})=>{
+  /* Build nodes instead of interpolating ids into an inline onchange
+     string -- an id from an imported JSON file isn't guaranteed to be
+     JS-string-safe, so string-building a handler was a self-XSS risk. */
+  box.innerHTML="";
+  list.forEach(({p,t})=>{
     const od=t.due&&t.due<TODAY, isToday=t.due===TODAY;
     const dl=t.due?(od?`⚠️ ${t.due}`:isToday?"📅 Today":`📅 ${t.due}`):"";
-    return `<div class="focus-item">
+    const row=document.createElement("div");
+    row.className="focus-item";
+    row.innerHTML=`
       <div class="fi-left">
-        <input type="checkbox" ${t.done?"checked":""} onchange="toggleTaskDone('${p.id}','${t.id}',this.checked)"/>
+        <input type="checkbox" ${t.done?"checked":""}/>
         <span class="fi-title${t.done?" done":""}">${esc(t.title)}</span>
       </div>
-      <span class="fi-badge">${esc(p.name)}${dl?" · "+dl:""}</span>
-    </div>`;
-  }).join("");
+      <span class="fi-badge">${esc(p.name)}${dl?" · "+dl:""}</span>`;
+    row.querySelector("input[type=checkbox]").addEventListener("change",e=>toggleTaskDone(p.id,t.id,e.target.checked));
+    box.appendChild(row);
+  });
 }
 
 function toggleTaskDone(pid,tid,checked) {
@@ -1340,7 +1352,7 @@ function renderNotes(){
     <div class="note-card">
       <div class="note-text">${esc(n.text)}</div>
       <div class="note-time">${relTime(n.at)}</div>
-      <span class="note-del" onclick="deleteNote(${i})" title="Delete">✕</span>
+      <span class="note-del" onclick="deleteNote(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();deleteNote(${i})}" title="Delete" role="button" aria-label="Delete note" tabindex="0">✕</span>
     </div>`).join("");
 }
 function deleteNote(idx){ const n=loadN(); n.splice(idx,1); saveN(n); renderNotes(); }
@@ -1437,7 +1449,7 @@ document.addEventListener("keydown",e=>{
   if(["INPUT","TEXTAREA","SELECT"].includes(tag)) return;
   if(document.querySelector(".modal.open")) { if(e.key==="Escape") document.querySelectorAll(".modal.open").forEach(m=>m.classList.remove("open")); return; }
   switch(e.key){
-    case "n": case "N": openModal("newProjectModal"); break;
+    case "n": case "N": openNewProjectModal(); break;
     case "t": case "T": openQuickTaskModal(); break;
     case "q": case "Q": openModal("noteModal"); break;
     case "/":           e.preventDefault(); document.getElementById("searchInput").focus(); break;
