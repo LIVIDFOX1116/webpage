@@ -8,15 +8,16 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>TIMELINE — Dashboard</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon.ico">
+<meta name="theme-color" content="#1a1f2e">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
-<!-- THREE.js required by WAVES / FOG / NET — must load before Vanta -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
-<!-- p5.js required by TOPOLOGY -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.topology.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.waves.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.fog.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.net.min.js"></script>
+<!-- THREE.js (WAVES/FOG/NET) / p5.js (TOPOLOGY) and the 4 Vanta effect
+     bundles are no longer preloaded here -- only the active background
+     effect's libraries are fetched on demand, see ensureVantaLib() below.
+     Saves real bytes/battery on mobile since 3 of the 4 effects (plus
+     one whole engine) previously loaded on every visit unused. -->
 
 <style>
 /* ══════════════════════════════════════════
@@ -82,7 +83,7 @@ body {
   background: var(--bg-base);
   transition: background .4s ease, color .3s ease;
 }
-#vanta-bg { position: fixed; inset: 0; z-index: -1; transition: opacity .4s; }
+#vanta-bg { position: fixed; inset: 0; z-index: -1; transition: opacity .4s; overflow: hidden; }
 
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -536,6 +537,25 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 @keyframes fadeDown { from{opacity:0;transform:translateY(-20px)} to{opacity:1;transform:translateY(0)} }
 @keyframes revealUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
 @keyframes popIn    { from{opacity:0;transform:scale(.93)} to{opacity:1;transform:scale(1)} }
+
+/* ══════════════════════════════════════════
+   PHASE 3 -- MOBILE ONLY (desktop untouched)
+   44px tap targets + 16px inputs (prevents iOS
+   auto-zoom on focus) below the tablet breakpoint.
+══════════════════════════════════════════ */
+@media (max-width: 900px) {
+  .toggle-btn, .hero-mob-menu, .note-del {
+    min-width:44px; min-height:44px; display:inline-flex;
+    align-items:center; justify-content:center;
+  }
+  .cact { padding:10px 10px; }
+  .fbtn, .stab { padding:10px 16px; }
+  .accent-swatch { width:44px; height:44px; }
+  .theme-opt, .bg-opt { padding:16px 12px; }
+  .modal-input, select.modal-input, .search-box input, .sort-sel {
+    font-size:16px;
+  }
+}
 </style>
 </head>
 <body>
@@ -692,6 +712,10 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
             More
           </div>
         </div>
+        <div style="margin-top:18px;border-top:1px solid var(--gb);padding-top:16px;">
+          <div class="section-title" style="font-size:15px;margin-bottom:10px;">📜 Activity Log</div>
+          <div class="recent-list" id="activityLogList" style="max-height:260px;overflow-y:auto;"></div>
+        </div>
       </section>
 
       <!-- NOTES -->
@@ -768,6 +792,35 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
     <div class="modal-actions">
       <button class="btn primary" onclick="saveNote()">Save Note</button>
       <button class="btn" onclick="closeModal('noteModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Project -->
+<div class="modal" id="editProjectModal">
+  <div class="modal-box">
+    <h3>✏ Edit Project</h3>
+    <label class="modal-label" for="epName">Project name *</label>
+    <input class="modal-input" id="epName" placeholder="e.g. Website Redesign" />
+    <label class="modal-label" for="epDesc">Description (optional)</label>
+    <input class="modal-input" id="epDesc" placeholder="What is this project about?" />
+    <label class="modal-label" for="epDeadline">Deadline (optional)</label>
+    <input class="modal-input" id="epDeadline" type="date" />
+    <div class="modal-actions">
+      <button class="btn primary" onclick="saveEditProject()">Save Changes</button>
+      <button class="btn" onclick="closeModal('editProjectModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm -->
+<div class="modal" id="confirmModal">
+  <div class="modal-box" style="width:min(420px,95%);">
+    <h3 id="cf_title">Are you sure?</h3>
+    <p id="cf_msg" style="opacity:.8;font-size:14px;margin-bottom:18px;"></p>
+    <div class="modal-actions">
+      <button class="btn" id="cf_yes" style="background:rgba(255,80,80,.3);border-color:rgba(255,100,100,.5);">Confirm</button>
+      <button class="btn" id="cf_no">Cancel</button>
     </div>
   </div>
 </div>
@@ -921,6 +974,30 @@ const VANTA_CONFIGS = {
   none: () => null,
 };
 
+/* Lazy-load the engine (three.js or p5.js) + effect bundle a given
+   background needs, only once, then call back. Also used when the
+   user switches effects live in Settings -- not just on first load. */
+function ensureVantaLib(bgKey, cb) {
+  if (bgKey === "none") { cb(); return; }
+  const needThree = (bgKey==="waves"||bgKey==="fog"||bgKey==="net");
+  const engineLoaded = needThree ? (typeof THREE!=="undefined") : (typeof p5!=="undefined");
+  const vantaLoaded = !!(window.VANTA && window.VANTA[bgKey.toUpperCase()]);
+  function loadScript(src, onload) {
+    const s=document.createElement("script");
+    s.src=src; s.onload=onload;
+    s.onerror=()=>console.error(`Failed to load ${src}`);
+    document.head.appendChild(s);
+  }
+  function afterEngine() {
+    if (vantaLoaded) { cb(); return; }
+    loadScript(`https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.${bgKey}.min.js`, cb);
+  }
+  if (engineLoaded) { afterEngine(); return; }
+  loadScript(needThree
+    ? "https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"
+    : "https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js", afterEngine);
+}
+
 function startVanta(bgKey) {
   /* BUG FIX: always destroy the previous instance BEFORE creating a new
      one. The old code destroyed then immediately reassigned — if the new
@@ -933,17 +1010,18 @@ function startVanta(bgKey) {
 
   if (bgKey === "none") return; /* plain CSS background — nothing to init */
 
-  const factory = VANTA_CONFIGS[bgKey];
-  if (!factory) return;
-
-  try {
-    vantaEffect = factory();
-  } catch(e) {
-    /* Surface the real error instead of hiding it — makes future
-       debugging trivial (previously swallowed "THREE is not defined") */
-    console.error(`Vanta "${bgKey}" failed:`, e);
-    vantaEffect = null;
-  }
+  ensureVantaLib(bgKey, () => {
+    const factory = VANTA_CONFIGS[bgKey];
+    if (!factory) return;
+    try {
+      vantaEffect = factory();
+    } catch(e) {
+      /* Surface the real error instead of hiding it — makes future
+         debugging trivial (previously swallowed "THREE is not defined") */
+      console.error(`Vanta "${bgKey}" failed:`, e);
+      vantaEffect = null;
+    }
+  });
 }
 
 /* ════════════════════════════════════════
@@ -958,7 +1036,9 @@ const CU = _rawUser || { username:"", displayName:"" };
 if (!_rawUser) location.href = "login.html";
 
 function confirmSignOut() {
-  if (confirm("Sign out of TIMELINE?")) { localStorage.removeItem("currentUser"); location.href = "login.html"; }
+  conf("Sign out?", "You can sign back in anytime with your username and password.", () => {
+    localStorage.removeItem("currentUser"); location.href = "login.html";
+  });
 }
 document.getElementById("signOutBtn").addEventListener("click", confirmSignOut);
 document.getElementById("settingsBtn").addEventListener("click", () => {
@@ -972,12 +1052,16 @@ document.getElementById("settingsBtn").addEventListener("click", () => {
 const SK = `projects_${CU.username}`;
 const NK = `notes_${CU.username}`;
 const PK = `prefs_${CU.username}`;
+function safeSet(key, value) {
+  try { localStorage.setItem(key, value); return true; }
+  catch(e) { console.error("Storage write failed:", e); toast("⚠ Couldn't save — storage may be full.","error"); return false; }
+}
 const loadP  = () => JSON.parse(localStorage.getItem(SK)||"[]");
-const saveP  = d  => localStorage.setItem(SK, JSON.stringify(d));
+const saveP  = d  => safeSet(SK, JSON.stringify(d));
 const loadN  = () => JSON.parse(localStorage.getItem(NK)||"[]");
-const saveN  = n  => localStorage.setItem(NK, JSON.stringify(n));
+const saveN  = n  => safeSet(NK, JSON.stringify(n));
 const loadPref = () => JSON.parse(localStorage.getItem(PK)||"{}");
-const savePref = p => localStorage.setItem(PK, JSON.stringify(p));
+const savePref = p => safeSet(PK, JSON.stringify(p));
 
 /* 
    TOAST
@@ -1274,14 +1358,14 @@ function renderProjects() {
       <div class="progress"><div class="progress-bar" style="width:${pct}%"></div></div>
       ${deadlineHTML}
       <div class="card-actions">
-        <span class="cact" data-a="rename">✏ Rename</span>
+        <span class="cact" data-a="rename">✏ Edit</span>
         <span class="cact del" data-a="delete">🗑 Delete</span>
         <span class="cact pin-btn" data-a="pin">${p.pinned?"📌 Unpin":"📌 Pin"}</span>
       </div>`;
 
     card.addEventListener("click",e=>{
       const a=e.target.dataset.a;
-      if(a==="rename"){e.stopPropagation();renameProject(ri);return;}
+      if(a==="rename"){e.stopPropagation();openEditProjectModal(ri);return;}
       if(a==="delete"){e.stopPropagation();deleteProject(ri);return;}
       if(a==="pin"){e.stopPropagation();togglePin(ri);return;}
       location.href=`project.html?id=${p.id}`;
@@ -1303,9 +1387,47 @@ function saveNewProject(){
   projects.push({id,name,description:desc,deadline,tasks:[],references:[],pinned:false,createdAt:Date.now()});
   saveP(projects); closeModal("newProjectModal"); location.href=`project.html?id=${id}`;
 }
-function renameProject(idx){ const p=loadP(),proj=p[idx]; const nv=prompt("Rename project:",proj.name); if(!nv||!nv.trim())return; proj.name=nv.trim(); saveP(p); renderProjects(); toast("Renamed ✓","success"); }
-function deleteProject(idx){ if(!confirm(`Delete "${loadP()[idx].name}"?`))return; const p=loadP(); p.splice(idx,1); saveP(p); refresh(); toast("Project deleted","info"); }
+let _editingProjectIdx = null;
+function openEditProjectModal(idx){
+  const p = loadP()[idx];
+  _editingProjectIdx = idx;
+  document.getElementById("epName").value = p.name;
+  document.getElementById("epDesc").value = p.description||"";
+  document.getElementById("epDeadline").value = p.deadline||"";
+  openModal("editProjectModal");
+  setTimeout(()=>document.getElementById("epName").focus(),80);
+}
+function saveEditProject(){
+  const name=document.getElementById("epName").value.trim();
+  if(!name){toast("Enter a project name.","warn");return;}
+  const projects=loadP(), p=projects[_editingProjectIdx];
+  if(!p){closeModal("editProjectModal");return;}
+  p.name=name;
+  p.description=document.getElementById("epDesc").value.trim();
+  p.deadline=document.getElementById("epDeadline").value||null;
+  saveP(projects);
+  closeModal("editProjectModal");
+  refresh();
+  toast("Project updated ✓","success");
+}
+function deleteProject(idx){
+  const name = loadP()[idx].name;
+  conf("Delete project?", `"${name}" and all its tasks will be permanently deleted.`, () => {
+    const p=loadP(); p.splice(idx,1); saveP(p); refresh(); toast("Project deleted","info");
+  });
+}
 function togglePin(idx){ const p=loadP(); p[idx].pinned=!p[idx].pinned; saveP(p); renderProjects(); toast(p[idx].pinned?"📌 Pinned":"Unpinned","info"); }
+
+/* ════════════════════════════════════════
+   CONFIRM MODAL (replaces native confirm())
+════════════════════════════════════════ */
+function conf(title, msg, onYes) {
+  document.getElementById("cf_title").textContent = title;
+  document.getElementById("cf_msg").textContent = msg;
+  openModal("confirmModal");
+  document.getElementById("cf_yes").onclick = () => { closeModal("confirmModal"); onYes(); };
+  document.getElementById("cf_no").onclick = () => closeModal("confirmModal");
+}
 
 /* ════════════════════════════════════════
    QUICK TASK
@@ -1358,6 +1480,27 @@ function renderNotes(){
 function deleteNote(idx){ const n=loadN(); n.splice(idx,1); saveN(n); renderNotes(); }
 
 /* ════════════════════════════════════════
+   ACTIVITY LOG -- full chronological history,
+   not just the top-5 shown in Recently Completed
+════════════════════════════════════════ */
+function renderActivityLog(){
+  const list=document.getElementById("activityLogList");
+  const items=[];
+  loadP().forEach(p=>(p.tasks||[]).forEach(t=>{ if(t.done&&t.doneAt) items.push({task:t,proj:p}); }));
+  items.sort((a,b)=>b.task.doneAt-a.task.doneAt);
+  if(!items.length){
+    list.innerHTML=`<div style="opacity:.5;font-size:14px;padding:8px 0;">No activity yet. Complete tasks to build your log.</div>`;
+    return;
+  }
+  list.innerHTML=items.slice(0,50).map(({task,proj})=>`
+    <div class="recent-item">
+      <span class="recent-check">✓</span>
+      <span class="recent-title">${esc(task.title)}</span>
+      <span class="recent-proj">${esc(proj.name)} · ${new Date(task.doneAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>
+    </div>`).join("");
+}
+
+/* ════════════════════════════════════════
    HEATMAP
 ════════════════════════════════════════ */
 function renderHeatmap(){
@@ -1395,14 +1538,21 @@ function exportData(){
 document.getElementById("importFile").addEventListener("change",e=>{
   const file=e.target.files[0]; if(!file)return;
   const r=new FileReader(); r.onload=ev=>{
-    try{ const d=JSON.parse(ev.target.result); if(Array.isArray(d.projects)){saveP(d.projects);refresh();toast("Imported ✓","success");}else toast("Invalid file.","error"); }
-    catch{ toast("Parse error.","error"); }
+    let d;
+    try{ d=JSON.parse(ev.target.result); } catch{ toast("Parse error.","error"); e.target.value=""; return; }
+    if(!Array.isArray(d.projects)){ toast("Invalid file.","error"); e.target.value=""; return; }
+    conf("Replace current data?", "Importing will overwrite all your current projects, tasks, and notes with the contents of this file.", () => {
+      saveP(d.projects);
+      if(Array.isArray(d.notes)) saveN(d.notes);
+      refresh();
+      toast("Imported ✓","success");
+    });
   }; r.readAsText(file); e.target.value="";
 });
 function clearAllData(){
-  if(!confirm("⚠️ Delete ALL projects and tasks? This cannot be undone!"))return;
-  if(!confirm("Are you absolutely sure?"))return;
-  saveP([]); saveN([]); refresh(); toast("All data cleared.","info");
+  conf("Delete ALL data?", "Every project, task, and note will be permanently deleted. This cannot be undone.", () => {
+    saveP([]); saveN([]); refresh(); toast("All data cleared.","info");
+  });
 }
 
 /* ════════════════════════════════════════
@@ -1415,6 +1565,7 @@ document.querySelectorAll(".modal").forEach(m=>m.addEventListener("click",e=>{ i
 // Enter key shortcuts for modals
 document.getElementById("npName").addEventListener("keydown",e=>{ if(e.key==="Enter") saveNewProject(); });
 document.getElementById("qt_title").addEventListener("keydown",e=>{ if(e.key==="Enter") saveQuickTask(); });
+document.getElementById("epName").addEventListener("keydown",e=>{ if(e.key==="Enter") saveEditProject(); });
 
 /* ════════════════════════════════════════
    SIDEBAR
@@ -1470,7 +1621,7 @@ document.addEventListener("keydown",e=>{
    REFRESH ALL
 ════════════════════════════════════════ */
 function refresh(){
-  renderWelcome(); renderCal(); renderProjects(); renderHeatmap(); renderRecent(); renderNotes();
+  renderWelcome(); renderCal(); renderProjects(); renderHeatmap(); renderRecent(); renderNotes(); renderActivityLog();
   if(calActive) suggestFocusForDay(calActive); else suggestFocus();
 }
 

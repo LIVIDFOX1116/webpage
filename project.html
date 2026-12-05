@@ -4,6 +4,10 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Project — TIMELINE</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon.ico">
+<meta name="theme-color" content="#1a1f2e">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.topology.min.js"></script>
@@ -31,7 +35,7 @@ html[data-accent="slate"]  { --bg-base:#0f1923; }
 html[data-accent="ember"]  { --bg-base:#1f100a; }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 body{font-family:"Roboto",sans-serif;color:var(--ink);min-height:100vh;overflow-x:hidden;background:var(--bg-base);transition:background .4s ease,color .3s ease;}
-#vanta-bg{position:fixed;inset:0;z-index:-1;transition:opacity .4s;}
+#vanta-bg{position:fixed;inset:0;z-index:-1;transition:opacity .4s;overflow:hidden;}
 ::-webkit-scrollbar{width:5px;height:5px;}
 ::-webkit-scrollbar-track{background:rgba(255,255,255,.04);}
 ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:999px;}
@@ -50,7 +54,7 @@ body{font-family:"Roboto",sans-serif;color:var(--ink);min-height:100vh;overflow-
   display:inline-flex;align-items:center;gap:5px;
 }
 .back-btn:hover{background:var(--g2);transform:translateX(-2px);}
-.hero-title-group{flex:1;min-width:0;display:flex;align-items:center;gap:11px;}
+.hero-title-group{flex:1;min-width:160px;display:flex;align-items:center;gap:11px;}
 .hero-title{
   font-family:"Poppins";font-size:clamp(16px,2.2vw,25px);font-weight:800;
   letter-spacing:.3px;text-shadow:0 4px 14px rgba(0,0,0,.4);
@@ -108,6 +112,8 @@ body{font-family:"Roboto",sans-serif;color:var(--ink);min-height:100vh;overflow-
 .desc-icon{flex-shrink:0;opacity:.6;margin-top:1px;}
 .desc-txt.ph{opacity:.35;font-style:italic;}
 .desc-txt[contenteditable="true"]{outline:none;}
+.proj-deadline{font-size:12.5px;opacity:.75;display:flex;align-items:center;gap:6px;margin:-10px 0 18px;}
+.proj-deadline.overdue{color:#ff8080;opacity:1;}
 
 /* ─── TWO-COL ─── */
 .two-col{display:grid;grid-template-columns:1fr 355px;gap:20px;align-items:start;}
@@ -320,6 +326,17 @@ select.fi option{background:var(--bg-base);}
 @keyframes fadeUp{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
 @keyframes fadeDown{from{opacity:0;transform:translateY(-16px);}to{opacity:1;transform:translateY(0);}}
 @keyframes popIn{from{opacity:0;transform:scale(.85);}to{opacity:1;transform:scale(1);}}
+
+/* ══════════════════════════════════════════
+   PHASE 3 -- MOBILE ONLY (desktop untouched)
+   44px tap targets + 16px inputs (prevents iOS
+   auto-zoom on focus) below the tablet breakpoint.
+══════════════════════════════════════════ */
+@media (max-width: 820px) {
+  .ta, .ra { min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; }
+  .ftab, .rtab, .bbtn { padding:10px 15px; }
+  .fi, .ri, .rt-sel { font-size:16px; }
+}
 </style>
 </head>
 <body>
@@ -336,7 +353,7 @@ select.fi option{background:var(--bg-base);}
       <span class="sp" id="statusPill"></span>
     </div>
     <div class="hero-right">
-      <button class="btn" id="renameBtn">✏ Rename</button>
+      <button class="btn" id="renameBtn">✏ Edit</button>
       <button class="btn dng" id="deleteBtn">🗑 Delete</button>
     </div>
   </div>
@@ -367,6 +384,9 @@ select.fi option{background:var(--bg-base);}
     <span class="desc-icon">📝</span>
     <span class="desc-txt ph" id="descTxt">Add a project description…</span>
   </div>
+
+  <!-- Deadline -->
+  <div class="proj-deadline" id="deadlineDisplay" style="display:none;"></div>
 
   <!-- Two column -->
   <div class="two-col">
@@ -447,6 +467,44 @@ select.fi option{background:var(--bg-base);}
   </div>
 </div>
 
+<!-- Edit Project -->
+<div class="modal" id="editProjModal">
+  <div class="mbox" style="width:min(440px,95%);text-align:left;">
+    <h3 style="margin-bottom:14px;">✏ Edit Project</h3>
+    <div class="sec-lbl">Name</div>
+    <input class="ri" id="epName" style="margin-bottom:14px;" />
+    <div class="sec-lbl">Description</div>
+    <input class="ri" id="epDesc" style="margin-bottom:14px;" placeholder="What is this project about?" />
+    <div class="sec-lbl">Deadline</div>
+    <input class="ri" id="epDeadline" type="date" style="margin-bottom:18px;" />
+    <div class="mbtns">
+      <button class="btn" onclick="closeModal('editProjModal')">Cancel</button>
+      <button class="btn pri" onclick="saveEditProject()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Task -->
+<div class="modal" id="editTaskModal">
+  <div class="mbox" style="width:min(400px,95%);text-align:left;">
+    <h3 style="margin-bottom:14px;">✏ Edit Task</h3>
+    <div class="sec-lbl">Title</div>
+    <input class="ri" id="etTitle" style="margin-bottom:14px;" />
+    <div class="sec-lbl">Due date</div>
+    <input class="ri" id="etDue" type="date" style="margin-bottom:14px;" />
+    <div class="sec-lbl">Priority</div>
+    <select class="ri" id="etPriority" style="margin-bottom:18px;">
+      <option value="med">⚡ Medium</option>
+      <option value="high">🔴 High</option>
+      <option value="low">🟢 Low</option>
+    </select>
+    <div class="mbtns">
+      <button class="btn" onclick="closeModal('editTaskModal')">Cancel</button>
+      <button class="btn pri" onclick="saveEditTask()">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- Confirm modal -->
 <div class="modal" id="confModal">
   <div class="mbox">
@@ -492,8 +550,12 @@ addEventListener("DOMContentLoaded",()=>{
 
 /* ─── STORAGE ─── */
 const SK=`projects_${_u.username}`;
+function safeSet(key, value) {
+  try { localStorage.setItem(key, value); return true; }
+  catch(e) { console.error("Storage write failed:", e); toast("⚠ Couldn't save — storage may be full.","error"); return false; }
+}
 const loadP=()=>JSON.parse(localStorage.getItem(SK)||"[]");
-const saveP=d=>localStorage.setItem(SK,JSON.stringify(d));
+const saveP=d=>safeSet(SK,JSON.stringify(d));
 
 /* ─── HELPERS ─── */
 const qsp=n=>new URL(location.href).searchParams.get(n);
@@ -530,15 +592,19 @@ function toast(msg,type="info"){
   setTimeout(()=>{e.classList.remove("show");setTimeout(()=>e.remove(),300);},2600);
 }
 
+/* ─── MODAL HELPERS ─── */
+function openModal(id){ document.getElementById(id).classList.add("open"); }
+function closeModal(id){ document.getElementById(id).classList.remove("open"); }
+document.querySelectorAll(".modal").forEach(m=>m.addEventListener("click",e=>{ if(e.target===m) m.classList.remove("open"); }));
+
 /* ─── CONFIRM ─── */
 function conf(title,msg,ok){
   document.getElementById("confT").textContent=title;
   document.getElementById("confM").textContent=msg;
-  document.getElementById("confModal").classList.add("open");
-  document.getElementById("confYes").onclick=()=>{document.getElementById("confModal").classList.remove("open");ok();};
-  document.getElementById("confNo").onclick=()=>document.getElementById("confModal").classList.remove("open");
+  openModal("confModal");
+  document.getElementById("confYes").onclick=()=>{closeModal("confModal");ok();};
+  document.getElementById("confNo").onclick=()=>closeModal("confModal");
 }
-document.getElementById("confModal").addEventListener("click",e=>{if(e.target===document.getElementById("confModal"))document.getElementById("confModal").classList.remove("open");});
 
 /* ─── STATUS ─── */
 function computeStatus(){const t=P.tasks;if(!t.length)return"not-started";return t.some(x=>!x.done)?"in-progress":"done";}
@@ -555,6 +621,18 @@ function renderDesc(){
   else{dt.textContent="Add a project description…";dt.classList.add("ph");}
 }
 renderDesc();
+
+/* ─── DEADLINE ─── */
+function renderDeadline(){
+  const el=document.getElementById("deadlineDisplay");
+  if(!P.deadline){ el.style.display="none"; return; }
+  const isOv=P.deadline<TODAY;
+  el.className=`proj-deadline${isOv?" overdue":""}`;
+  el.style.display="flex";
+  el.textContent=`${isOv?"⚠️ Overdue deadline":"📅 Deadline"}: ${P.deadline}`;
+}
+renderDeadline();
+
 dw.addEventListener("click",()=>{
   if(dt.contentEditable==="true")return;
   if(dt.classList.contains("ph"))dt.textContent="";
@@ -638,7 +716,7 @@ function renderTasks(){
       </div>`;
     card.querySelector(".tcb").addEventListener("change",e=>toggleTask(ri,e.target.checked));
     card.querySelector(".ttitle").addEventListener("click",()=>inlineEdit(card.querySelector(".ttitle"),ri));
-    card.querySelector("[data-a=edit]").addEventListener("click",()=>inlineEdit(card.querySelector(".ttitle"),ri));
+    card.querySelector("[data-a=edit]").addEventListener("click",()=>openEditTaskModal(ri));
     card.querySelector("[data-a=del]").addEventListener("click",()=>delTask(ri));
     grid.appendChild(card);
   });
@@ -661,6 +739,31 @@ function inlineEdit(el,idx){
   el.addEventListener("blur",()=>finish(true),{once:true});
   el.addEventListener("paste",e=>{e.preventDefault();document.execCommand("insertText",false,(e.clipboardData||window.clipboardData).getData("text"));});
 }
+
+/* ─── EDIT TASK MODAL (title + due + priority) ─── */
+let _editingTaskIdx=null;
+function openEditTaskModal(idx){
+  const t=P.tasks[idx]; if(!t)return;
+  _editingTaskIdx=idx;
+  document.getElementById("etTitle").value=t.title;
+  document.getElementById("etDue").value=t.due||"";
+  document.getElementById("etPriority").value=t.priority||"med";
+  openModal("editTaskModal");
+  setTimeout(()=>document.getElementById("etTitle").focus(),80);
+}
+function saveEditTask(){
+  const title=document.getElementById("etTitle").value.trim();
+  if(!title){toast("Enter a task title.","warn");return;}
+  const t=P.tasks[_editingTaskIdx]; if(!t){closeModal("editTaskModal");return;}
+  t.title=title;
+  t.due=document.getElementById("etDue").value||null;
+  t.priority=document.getElementById("etPriority").value;
+  saveP(AP);
+  closeModal("editTaskModal");
+  renderTasks();
+  toast("Task updated ✓","success");
+}
+document.getElementById("etTitle").addEventListener("keydown",e=>{ if(e.key==="Enter") saveEditTask(); });
 
 /* ─── TASK MUTATIONS ─── */
 function addTask(){
@@ -703,14 +806,28 @@ document.querySelectorAll(".ftab").forEach(b=>{
 });
 
 /* ─── PROJECT ACTIONS ─── */
-document.getElementById("renameBtn").addEventListener("click",()=>{
-  const nv=prompt("Rename project:",P.name);
-  if(!nv||!nv.trim())return;
-  P.name=nv.trim();saveP(AP);
+function openEditProjectModal(){
+  document.getElementById("epName").value=P.name;
+  document.getElementById("epDesc").value=P.description||"";
+  document.getElementById("epDeadline").value=P.deadline||"";
+  openModal("editProjModal");
+  setTimeout(()=>document.getElementById("epName").focus(),80);
+}
+function saveEditProject(){
+  const name=document.getElementById("epName").value.trim();
+  if(!name){toast("Enter a project name.","warn");return;}
+  P.name=name;
+  P.description=document.getElementById("epDesc").value.trim();
+  P.deadline=document.getElementById("epDeadline").value||null;
+  saveP(AP);
+  closeModal("editProjModal");
   document.getElementById("projTitle").textContent=P.name;
   document.title=`${P.name} — TIMELINE`;
-  toast("Renamed ✓","success");
-});
+  renderDesc(); renderDeadline();
+  toast("Project updated ✓","success");
+}
+document.getElementById("renameBtn").addEventListener("click", openEditProjectModal);
+document.getElementById("epName").addEventListener("keydown",e=>{ if(e.key==="Enter") saveEditProject(); });
 document.getElementById("deleteBtn").addEventListener("click",()=>{
   conf("Delete project?",`"${P.name}" and all its tasks will be permanently deleted.`,()=>{
     const i=AP.findIndex(p=>p.id===P.id);if(i>=0){AP.splice(i,1);saveP(AP);}
