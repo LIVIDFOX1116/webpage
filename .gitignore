@@ -1,0 +1,16 @@
+# OS / editor cruft
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Env / secrets (for later phases)
+.env
+.env.local
+
+# Logs
+*.log
+
+# Claude Code session energy-tracking artifacts (regenerate automatically)
+emissions.csv
+.codecarbon-tracker.pid

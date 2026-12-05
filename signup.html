@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>TIMELINE — Create account</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.topology.min.js"></script>
+
+<style>
+:root {
+  --glass-border: rgba(255,255,255,0.28);
+  --brand: #1d3b70;
+  --error: #c0392b;
+  --success: #27ae60;
+  --warn: #e67e22;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Roboto", sans-serif; color: #fff; min-height: 100vh; overflow-x: hidden; background: #1a1f2e; }
+#vanta-bg { position: fixed; inset: 0; z-index: -1; }
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: rgba(255,255,255,.05); }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 999px; }
+
+.auth-shell {
+  width: min(1180px, 95%);
+  margin: clamp(20px, 4vh, 50px) auto;
+  border-radius: 28px; overflow: hidden;
+  background: rgba(255,255,255,0.07);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 24px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.04) inset;
+  display: grid;
+  grid-template-columns: 460px 1fr;
+  min-height: 600px;
+}
+@media (max-width: 920px) { .auth-shell { grid-template-columns: 1fr; } }
+
+/* LEFT */
+.auth-left {
+  background: #fff; color: #1b1b1b;
+  padding: 44px 44px;
+  display: flex; flex-direction: column; justify-content: center;
+  position: relative; overflow: hidden;
+}
+.auth-left::before {
+  content: '';
+  position: absolute; bottom: -60px; right: -60px;
+  width: 220px; height: 220px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(29,59,112,0.08), transparent 70%);
+  pointer-events: none;
+}
+
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; color: #0f1d36; }
+.brand .logo-dot {
+  width: 13px; height: 13px; border-radius: 50%; background: var(--brand);
+  box-shadow: 0 0 0 4px rgba(29,59,112,.15), 0 0 0 8px rgba(29,59,112,.06);
+}
+.brand strong { font-family: "Poppins"; font-size: 16px; letter-spacing: .4px; }
+
+.form-title { font-family: "Poppins"; font-size: 28px; font-weight: 800; margin-bottom: 4px; color: #0b1526; }
+.form-sub { font-size: 14px; color: #667; margin-bottom: 24px; }
+
+/* Input group */
+.input-group { margin-bottom: 14px; }
+.input-group label { display: block; font-size: 11.5px; font-weight: 600; letter-spacing: .5px; color: #445; text-transform: uppercase; margin-bottom: 6px; }
+.input-wrap {
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(21,34,58,0.05);
+  border: 1.5px solid rgba(21,34,58,0.15);
+  border-radius: 12px; padding: 11px 14px;
+  transition: border-color .2s, box-shadow .2s, background .2s;
+}
+.input-wrap:focus-within { border-color: var(--brand); background: rgba(29,59,112,0.04); box-shadow: 0 0 0 3px rgba(29,59,112,0.1); }
+.input-wrap.has-error { border-color: var(--error) !important; box-shadow: 0 0 0 3px rgba(192,57,43,.1) !important; background: rgba(192,57,43,.03) !important; }
+.input-wrap.has-success { border-color: var(--success) !important; }
+.input-wrap .icon { font-size: 15px; opacity: .6; flex-shrink: 0; }
+.input-wrap input { border: none; outline: none; background: transparent; font-size: 15px; color: #0f1d36; font-family: "Roboto"; width: 100%; }
+.input-wrap input::placeholder { color: #aab; }
+.toggle-pw { cursor: pointer; font-size: 14px; opacity: .5; transition: opacity .2s; user-select: none; flex-shrink: 0; }
+.toggle-pw:hover { opacity: .9; }
+
+/* Field hint */
+.field-hint {
+  font-size: 12px; margin-top: 5px; min-height: 16px;
+  display: flex; align-items: center; gap: 4px;
+  transition: color .2s;
+}
+.field-hint.ok { color: var(--success); }
+.field-hint.err { color: var(--error); }
+.field-hint.warn { color: var(--warn); }
+
+/* Password strength */
+.strength-bar-wrap {
+  display: flex; gap: 4px; margin-top: 7px;
+}
+.strength-seg {
+  flex: 1; height: 4px; border-radius: 999px;
+  background: rgba(21,34,58,.1);
+  transition: background .3s;
+}
+.strength-label { font-size: 12px; margin-top: 5px; font-weight: 500; min-height: 16px; transition: color .2s; }
+
+/* Error banner */
+.error-msg {
+  font-size: 13px; color: var(--error); min-height: 20px; margin-bottom: 12px;
+  display: flex; align-items: center; gap: 6px;
+  opacity: 0; transform: translateY(-4px);
+  transition: opacity .2s, transform .2s;
+}
+.error-msg.visible { opacity: 1; transform: translateY(0); }
+
+/* Submit btn */
+.primary-btn {
+  background: var(--brand); color: #fff; width: 100%; padding: 13px 20px;
+  border-radius: 12px; border: none; cursor: pointer;
+  font-family: "Poppins"; font-weight: 600; font-size: 15px;
+  box-shadow: 0 10px 28px rgba(29,59,112,0.4);
+  transition: transform .2s, opacity .2s, box-shadow .2s;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.primary-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 14px 32px rgba(29,59,112,.5); }
+.primary-btn:disabled { opacity: .55; cursor: not-allowed; }
+
+.spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; display: none; }
+.primary-btn.loading .spinner { display: block; }
+.primary-btn.loading .btn-text { opacity: .7; }
+
+.login-row { margin-top: 16px; text-align: center; font-size: 14px; color: #889; }
+.login-row a { color: var(--brand); font-weight: 500; text-decoration: none; }
+.login-row a:hover { text-decoration: underline; }
+
+/* Requirements checklist */
+.req-list { margin: 6px 0 14px 0; display: grid; gap: 4px; }
+.req-item { font-size: 12px; display: flex; align-items: center; gap: 7px; color: #889; transition: color .2s; }
+.req-item.met { color: var(--success); }
+.req-item::before { content: '○'; font-size: 10px; transition: content .2s; }
+.req-item.met::before { content: '✓'; }
+
+@keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-5px)} 80%{transform:translateX(5px)} }
+.shake { animation: shake .4s ease; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* RIGHT */
+.auth-right {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  padding: 48px; overflow: hidden;
+}
+.art {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 900px 600px at 65% 35%, rgba(140,255,160,.22), transparent 55%),
+    radial-gradient(ellipse 700px 500px at 35% 65%, rgba(80,150,255,.26), transparent 55%);
+}
+.art-grid {
+  position: absolute; inset: 0; opacity: .06;
+  background-image: linear-gradient(rgba(255,255,255,.5) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255,255,255,.5) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+.right-nav { position: absolute; top: 22px; right: 24px; display: flex; gap: 12px; }
+.pill-link {
+  padding: 8px 16px; border-radius: 999px;
+  background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
+  backdrop-filter: blur(10px); color: #fff; text-decoration: none;
+  font-size: 13px; font-family: "Poppins"; font-weight: 500; transition: background .2s;
+}
+.pill-link:hover { background: rgba(255,255,255,.22); }
+.back-link {
+  position: absolute; left: 24px; top: 22px; padding: 8px 16px; border-radius: 10px;
+  background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
+  backdrop-filter: blur(10px); color: #fff; text-decoration: none; font-size: 13px; transition: background .2s;
+}
+.back-link:hover { background: rgba(255,255,255,.22); }
+.welcome-copy { position: relative; text-align: right; }
+.welcome-copy .tagline { font-size: 11px; letter-spacing: 3px; text-transform: uppercase; opacity: .6; font-family: "Poppins"; margin-bottom: 12px; }
+.welcome-copy h1 { font-family: "Poppins"; font-weight: 800; font-size: clamp(46px, 5.5vw, 68px); margin: 0 0 12px 0; text-shadow: 0 16px 50px rgba(0,0,0,.5); line-height: 1.05; }
+.welcome-copy p { opacity: .85; font-size: 16px; line-height: 1.6; }
+
+.steps {
+  position: absolute; bottom: 40px; left: 40px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.step-item {
+  display: flex; align-items: center; gap: 12px;
+  background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18);
+  backdrop-filter: blur(10px); border-radius: 10px; padding: 9px 14px; font-size: 13px;
+}
+.step-num { width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,.2); display: grid; place-items: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+
+@media (max-width: 920px) { .auth-right { display: none; } }
+</style>
+</head>
+<body>
+
+<div id="vanta-bg"></div>
+
+<div class="auth-shell">
+  <div class="auth-left">
+    <div class="brand"><span class="logo-dot"></span><strong>TIMELINE</strong></div>
+    <div class="form-title">Create your account</div>
+    <div class="form-sub">Get started free — no credit card required</div>
+
+    <form id="signupForm" novalidate>
+      <!-- Username -->
+      <div class="input-group">
+        <label>Username</label>
+        <div class="input-wrap" id="wrap-username">
+          <span class="icon">👤</span>
+          <input id="su_username" type="text" placeholder="Choose a username" autocomplete="username" required />
+        </div>
+        <div class="field-hint" id="hint-username"></div>
+      </div>
+
+      <!-- Display name -->
+      <div class="input-group">
+        <label>Display name <span style="font-weight:400;text-transform:none;color:#aab;">(optional)</span></label>
+        <div class="input-wrap">
+          <span class="icon">✍️</span>
+          <input id="su_displayName" type="text" placeholder="Your name as shown in the app" autocomplete="nickname" />
+        </div>
+      </div>
+
+      <!-- Password -->
+      <div class="input-group">
+        <label>Password</label>
+        <div class="input-wrap" id="wrap-password">
+          <span class="icon">🔒</span>
+          <input id="su_password" type="password" placeholder="Create a strong password" autocomplete="new-password" required />
+          <span class="toggle-pw" id="togglePw1">👁</span>
+        </div>
+        <!-- Strength bar -->
+        <div class="strength-bar-wrap" id="strengthBar">
+          <div class="strength-seg" id="seg1"></div>
+          <div class="strength-seg" id="seg2"></div>
+          <div class="strength-seg" id="seg3"></div>
+          <div class="strength-seg" id="seg4"></div>
+        </div>
+        <div class="strength-label" id="strengthLabel"></div>
+        <!-- Requirements -->
+        <div class="req-list" id="reqList">
+          <div class="req-item" id="req-len">At least 6 characters</div>
+          <div class="req-item" id="req-num">Contains a number</div>
+          <div class="req-item" id="req-special">Contains a special character (!@#$…)</div>
+        </div>
+      </div>
+
+      <!-- Confirm password -->
+      <div class="input-group">
+        <label>Confirm password</label>
+        <div class="input-wrap" id="wrap-confirm">
+          <span class="icon">✅</span>
+          <input id="su_confirm" type="password" placeholder="Re-enter your password" autocomplete="new-password" required />
+          <span class="toggle-pw" id="togglePw2">👁</span>
+        </div>
+        <div class="field-hint" id="hint-confirm"></div>
+      </div>
+
+      <div class="error-msg" id="su_error">⚠️ <span id="su_error_text"></span></div>
+
+      <button type="submit" class="primary-btn" id="submitBtn">
+        <div class="spinner"></div>
+        <span class="btn-text">Create account →</span>
+      </button>
+
+      <div class="login-row">
+        Already have an account? <a href="login.html">Sign in →</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="auth-right">
+    <a class="back-link" href="login.html">← Sign in</a>
+    <div class="right-nav">
+      <a class="pill-link" href="login.html">Sign in</a>
+    </div>
+    <div class="art" aria-hidden="true"></div>
+    <div class="art-grid" aria-hidden="true"></div>
+    <div class="welcome-copy">
+      <div class="tagline">Get started today</div>
+      <h1>Plan.<br>Track.<br>Achieve.</h1>
+      <p>Join TIMELINE and take control<br>of your projects and goals.</p>
+    </div>
+    <div class="steps">
+      <div class="step-item"><div class="step-num">1</div> Create your account</div>
+      <div class="step-item"><div class="step-num">2</div> Add your first project</div>
+      <div class="step-item"><div class="step-num">3</div> Break it into tasks & ship it</div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* VANTA */
+window.addEventListener("DOMContentLoaded", () => {
+  VANTA.TOPOLOGY({
+    el: "#vanta-bg", backgroundColor: 0x1a1f2e, color: 0x5a7fbf,
+    mouseControls: true, touchControls: true, minHeight: 200, minWidth: 200,
+  });
+});
+
+/* Redirect if already signed in */
+try {
+  const me = JSON.parse(localStorage.getItem("currentUser") || "null");
+  if (me) window.location.href = "index.html";
+} catch {}
+
+/* Storage */
+function getUsers() { try { return JSON.parse(localStorage.getItem("users") || "[]"); } catch { return []; } }
+function saveUsers(u) { localStorage.setItem("users", JSON.stringify(u)); }
+function setCurrentUser(u) { localStorage.setItem("currentUser", JSON.stringify(u)); }
+
+async function hashText(text) {
+  const enc = new TextEncoder().encode(text);
+  const buf = await crypto.subtle.digest("SHA-256", enc);
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+/* Password toggles */
+function makeToggle(btnId, inputId) {
+  document.getElementById(btnId).addEventListener("click", () => {
+    const inp = document.getElementById(inputId);
+    const tog = document.getElementById(btnId);
+    if (inp.type === "password") { inp.type = "text"; tog.textContent = "🙈"; }
+    else { inp.type = "password"; tog.textContent = "👁"; }
+  });
+}
+makeToggle("togglePw1", "su_password");
+makeToggle("togglePw2", "su_confirm");
+
+/* Password strength */
+function scorePassword(pw) {
+  let score = 0;
+  if (pw.length >= 6) score++;
+  if (pw.length >= 10) score++;
+  if (/\d/.test(pw)) score++;
+  if (/[^a-zA-Z0-9]/.test(pw)) score++;
+  return score; // 0-4
+}
+
+const strengthColors = ["", "#e74c3c", "#e67e22", "#f1c40f", "#27ae60"];
+const strengthLabels = ["", "Weak", "Fair", "Good", "Strong 💪"];
+
+document.getElementById("su_password").addEventListener("input", () => {
+  const pw = document.getElementById("su_password").value;
+  const score = pw.length === 0 ? 0 : scorePassword(pw);
+
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById(`seg${i}`).style.background = i <= score ? strengthColors[score] : "rgba(21,34,58,.1)";
+  }
+  const lbl = document.getElementById("strengthLabel");
+  lbl.textContent = pw.length > 0 ? strengthLabels[score] : "";
+  lbl.style.color = pw.length > 0 ? strengthColors[score] : "";
+
+  // Requirements
+  document.getElementById("req-len").classList.toggle("met", pw.length >= 6);
+  document.getElementById("req-num").classList.toggle("met", /\d/.test(pw));
+  document.getElementById("req-special").classList.toggle("met", /[^a-zA-Z0-9]/.test(pw));
+
+  // Check confirm match live
+  const conf = document.getElementById("su_confirm").value;
+  if (conf.length > 0) validateConfirm();
+});
+
+function validateConfirm() {
+  const pw = document.getElementById("su_password").value;
+  const conf = document.getElementById("su_confirm").value;
+  const hint = document.getElementById("hint-confirm");
+  const wrap = document.getElementById("wrap-confirm");
+  if (conf.length === 0) { hint.textContent = ""; wrap.classList.remove("has-error","has-success"); return true; }
+  if (pw === conf) {
+    hint.textContent = "✓ Passwords match"; hint.className = "field-hint ok";
+    wrap.classList.remove("has-error"); wrap.classList.add("has-success"); return true;
+  } else {
+    hint.textContent = "✗ Passwords don't match"; hint.className = "field-hint err";
+    wrap.classList.add("has-error"); wrap.classList.remove("has-success"); return false;
+  }
+}
+document.getElementById("su_confirm").addEventListener("input", validateConfirm);
+
+/* Username availability check */
+document.getElementById("su_username").addEventListener("input", () => {
+  const val = document.getElementById("su_username").value.trim();
+  const hint = document.getElementById("hint-username");
+  const wrap = document.getElementById("wrap-username");
+  if (!val) { hint.textContent = ""; wrap.classList.remove("has-error","has-success"); return; }
+  if (val.length < 3) {
+    hint.textContent = "Username must be at least 3 characters"; hint.className = "field-hint err";
+    wrap.classList.add("has-error"); wrap.classList.remove("has-success"); return;
+  }
+  if (!/^[a-zA-Z0-9_]+$/.test(val)) {
+    hint.textContent = "Only letters, numbers and underscores"; hint.className = "field-hint err";
+    wrap.classList.add("has-error"); wrap.classList.remove("has-success"); return;
+  }
+  const users = getUsers();
+  const taken = users.some(u => u.username.toLowerCase() === val.toLowerCase());
+  if (taken) {
+    hint.textContent = "✗ Username already taken"; hint.className = "field-hint err";
+    wrap.classList.add("has-error"); wrap.classList.remove("has-success");
+  } else {
+    hint.textContent = "✓ Username available"; hint.className = "field-hint ok";
+    wrap.classList.remove("has-error"); wrap.classList.add("has-success");
+  }
+});
+
+/* Error display */
+function showError(msg) {
+  const el = document.getElementById("su_error");
+  document.getElementById("su_error_text").textContent = msg;
+  el.classList.add("visible");
+  document.getElementById("signupForm").classList.add("shake");
+  setTimeout(() => document.getElementById("signupForm").classList.remove("shake"), 400);
+}
+function clearError() { document.getElementById("su_error").classList.remove("visible"); }
+
+/* Submit */
+const form = document.getElementById("signupForm");
+const btn = document.getElementById("submitBtn");
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearError();
+
+  const username = document.getElementById("su_username").value.trim();
+  const displayName = document.getElementById("su_displayName").value.trim();
+  const pwd = document.getElementById("su_password").value;
+  const confirm = document.getElementById("su_confirm").value;
+
+  if (!username || username.length < 3) { showError("Username must be at least 3 characters."); return; }
+  if (!/^[a-zA-Z0-9_]+$/.test(username)) { showError("Username can only contain letters, numbers, and underscores."); return; }
+  if (pwd.length < 6) { showError("Password must be at least 6 characters."); return; }
+  if (pwd !== confirm) { showError("Passwords do not match."); return; }
+
+  const users = getUsers();
+  if (users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
+    showError("That username is already taken. Try another."); return;
+  }
+
+  btn.disabled = true;
+  btn.classList.add("loading");
+
+  try {
+    const passwordHash = await hashText(pwd);
+    const newUser = { username, displayName: displayName || username, passwordHash, joinedAt: Date.now() };
+    users.push(newUser);
+    saveUsers(users);
+    setCurrentUser({ username, displayName: newUser.displayName, remember: true, loginAt: Date.now() });
+    btn.querySelector(".btn-text").textContent = "Account created! 🎉";
+    setTimeout(() => window.location.href = "index.html", 600);
+  } catch (err) {
+    showError("Something went wrong. Please try again.");
+    btn.disabled = false;
+    btn.classList.remove("loading");
+  }
+});
+</script>
+</body>
+</html>
