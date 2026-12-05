@@ -4,9 +4,12 @@
 .DS_Store
 Thumbs.db
 
-# Env / secrets (for later phases)
+# Env / secrets
 .env
 .env.local
+
+# Node (mcp-server/)
+node_modules/
 
 # Logs
 *.log
