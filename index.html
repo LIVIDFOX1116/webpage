@@ -217,6 +217,14 @@ body {
 .container { width: min(1300px,100%); margin: auto; padding: 20px 22px 0; }
 
 /* ══════════════════════════════════════════
+   PAGE TABS -- Home / Projects / Activity / Notes
+   replaces the old single long-scroll layout; only
+   the active tab is in the document flow at all.
+══════════════════════════════════════════ */
+.page-tab { display: none; }
+.page-tab.on { display: block; animation: revealUp .35s ease-out; }
+
+/* ══════════════════════════════════════════
    WELCOME DASH
 ══════════════════════════════════════════ */
 .welcome-dash {
@@ -581,19 +589,19 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 
     <!-- Nav links -->
     <nav class="nav">
-      <a class="nav-item active" href="#dashboard" data-tip="Dashboard" onclick="setActive(this)">
+      <a class="nav-item active" href="javascript:void(0)" data-tip="Dashboard" onclick="switchPageTab('home',this)">
         <span class="ni material-icons-outlined">home</span><span class="nl">Dashboard</span>
       </a>
-      <a class="nav-item" href="#projects" data-tip="Projects" onclick="setActive(this)">
+      <a class="nav-item" href="javascript:void(0)" data-tip="Projects" onclick="switchPageTab('projects',this)">
         <span class="ni material-icons-outlined">folder</span><span class="nl">Projects</span>
       </a>
-      <a class="nav-item" href="#calendar" data-tip="Calendar" onclick="setActive(this)">
+      <a class="nav-item" href="javascript:void(0)" data-tip="Calendar" onclick="switchPageTab('home',this,true)">
         <span class="ni material-icons-outlined">calendar_month</span><span class="nl">Calendar</span>
       </a>
-      <a class="nav-item" href="#heatmap" data-tip="Activity" onclick="setActive(this)">
+      <a class="nav-item" href="javascript:void(0)" data-tip="Activity" onclick="switchPageTab('activity',this)">
         <span class="ni material-icons-outlined">local_fire_department</span><span class="nl">Activity</span>
       </a>
-      <a class="nav-item" href="#notes" data-tip="Notes" onclick="setActive(this)">
+      <a class="nav-item" href="javascript:void(0)" data-tip="Notes" onclick="switchPageTab('notes',this)">
         <span class="ni material-icons-outlined">description</span><span class="nl">Notes</span>
       </a>
       <div class="nav-sep"></div>
@@ -633,102 +641,113 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 
     <div class="container">
 
-      <!-- WELCOME DASH -->
-      <section class="welcome-dash" id="welcomeDash">
-        <div>
-          <div class="greet" id="greetTxt">Loading…</div>
-          <div class="pills" id="welcomePills"></div>
-        </div>
-        <div class="quick-btns">
-          <button class="btn primary" onclick="openNewProjectModal()">＋ New Project</button>
-          <button class="btn" onclick="openQuickTaskModal()">＋ Task</button>
-          <button class="btn" onclick="scrollToId('calendar')"><span class="material-icons-outlined">calendar_month</span> My Week</button>
-        </div>
-      </section>
+      <!-- ═══ HOME TAB: welcome, calendar, today's focus, heatmap ═══ -->
+      <div class="page-tab on" id="tabHome" data-tab="home">
 
-      <!-- CALENDAR -->
-      <section class="cal-wrap" id="calendar">
-        <div class="section-title">This Week</div>
-        <div class="cal-strip" id="calStrip"></div>
-      </section>
-
-      <!-- FOCUS TODAY -->
-      <section class="focus" id="focusSection">
-        <div class="focus-hdr">
-          <div class="section-title" style="margin-bottom:0;">🎯 My Focus Today</div>
-          <div style="display:flex;gap:7px;">
-            <button class="btn" onclick="suggestFocus()">↺ Suggest</button>
-            <button class="btn" onclick="renderFocus([])">✕ Clear</button>
+        <!-- WELCOME DASH -->
+        <section class="welcome-dash" id="welcomeDash">
+          <div>
+            <div class="greet" id="greetTxt">Loading…</div>
+            <div class="pills" id="welcomePills"></div>
           </div>
-        </div>
-        <div class="focus-list" id="focusList"></div>
-      </section>
+          <div class="quick-btns">
+            <button class="btn primary" onclick="openNewProjectModal()">＋ New Project</button>
+            <button class="btn" onclick="openQuickTaskModal()">＋ Task</button>
+            <button class="btn" onclick="scrollToId('calendar')"><span class="material-icons-outlined">calendar_month</span> My Week</button>
+          </div>
+        </section>
 
-      <!-- RECENTLY COMPLETED -->
-      <section class="recent-section" id="recentSection">
-        <div class="section-title">✅ Recently Completed</div>
-        <div class="recent-list" id="recentList"></div>
-      </section>
+        <!-- CALENDAR -->
+        <section class="cal-wrap" id="calendar">
+          <div class="section-title">This Week</div>
+          <div class="cal-strip" id="calStrip"></div>
+        </section>
 
-      <!-- PROJECTS -->
-      <section id="projects" style="margin-bottom:26px;">
-        <div class="proj-header">
-          <div class="section-title" style="margin-bottom:0;">Projects</div>
-          <div class="proj-controls">
-            <div class="search-box">
-              <span style="opacity:.4;font-size:14px;">🔍</span>
-              <input type="text" id="searchInput" placeholder="Search projects…" />
+        <!-- FOCUS TODAY -->
+        <section class="focus" id="focusSection">
+          <div class="focus-hdr">
+            <div class="section-title" style="margin-bottom:0;">🎯 My Focus Today</div>
+            <div style="display:flex;gap:7px;">
+              <button class="btn" onclick="suggestFocus()">↺ Suggest</button>
+              <button class="btn" onclick="renderFocus([])">✕ Clear</button>
             </div>
-            <select class="sort-sel" id="sortSel">
-              <option value="recent">Recently added</option>
-              <option value="pinned">Pinned first</option>
-              <option value="name">Name A–Z</option>
-              <option value="completion">Completion %</option>
-              <option value="status">Status</option>
-            </select>
-            <button class="btn primary" onclick="openNewProjectModal()">＋ Add</button>
           </div>
-        </div>
-        <div class="filter-bar">
-          <button class="fbtn on" data-f="all">All</button>
-          <button class="fbtn" data-f="not-started">Not Started</button>
-          <button class="fbtn" data-f="in-progress">In Progress</button>
-          <button class="fbtn" data-f="done">Done</button>
-          <button class="fbtn" data-f="pinned">📌 Pinned</button>
-        </div>
-        <div class="proj-grid" id="projGrid"></div>
-      </section>
+          <div class="focus-list" id="focusList"></div>
+        </section>
 
-      <!-- HEATMAP -->
-      <section class="heatmap" id="heatmap">
-        <div class="section-title" style="margin-bottom:14px;">Activity Heatmap <span style="font-size:13px;opacity:.5;font-weight:400;">(16 weeks)</span></div>
-        <div class="map-scroll"><div class="map-grid" id="heatGrid"></div></div>
-        <div class="map-footer">
-          <span style="font-size:12px;opacity:.6;">Tasks completed per day</span>
-          <div class="map-legend">
-            Less
-            <span class="ls" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);"></span>
-            <span class="ls" style="background:rgba(100,160,255,.22);"></span>
-            <span class="ls" style="background:rgba(100,160,255,.48);"></span>
-            <span class="ls" style="background:rgba(140,255,160,.42);"></span>
-            <span class="ls" style="background:rgba(140,255,160,.82);"></span>
-            More
+        <!-- HEATMAP -->
+        <section class="heatmap" id="heatmap">
+          <div class="section-title" style="margin-bottom:14px;">Activity Heatmap <span style="font-size:13px;opacity:.5;font-weight:400;">(16 weeks)</span></div>
+          <div class="map-scroll"><div class="map-grid" id="heatGrid"></div></div>
+          <div class="map-footer">
+            <span style="font-size:12px;opacity:.6;">Tasks completed per day</span>
+            <div class="map-legend">
+              Less
+              <span class="ls" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);"></span>
+              <span class="ls" style="background:rgba(100,160,255,.22);"></span>
+              <span class="ls" style="background:rgba(100,160,255,.48);"></span>
+              <span class="ls" style="background:rgba(140,255,160,.42);"></span>
+              <span class="ls" style="background:rgba(140,255,160,.82);"></span>
+              More
+            </div>
           </div>
-        </div>
-        <div style="margin-top:18px;border-top:1px solid var(--gb);padding-top:16px;">
-          <div class="section-title" style="font-size:15px;margin-bottom:10px;">📜 Activity Log</div>
-          <div class="recent-list" id="activityLogList" style="max-height:260px;overflow-y:auto;"></div>
-        </div>
-      </section>
+        </section>
 
-      <!-- NOTES -->
-      <section class="notes-section" id="notes">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div class="section-title" style="margin-bottom:0;">🗒 Quick Notes</div>
-          <button class="btn" onclick="openModal('noteModal')">＋ Add note</button>
+      </div>
+
+      <!-- ═══ PROJECTS TAB ═══ -->
+      <div class="page-tab" id="tabProjects" data-tab="projects">
+        <section id="projects" style="margin-bottom:26px;">
+          <div class="proj-header">
+            <div class="section-title" style="margin-bottom:0;">Projects</div>
+            <div class="proj-controls">
+              <div class="search-box">
+                <span style="opacity:.4;font-size:14px;">🔍</span>
+                <input type="text" id="searchInput" placeholder="Search projects…" />
+              </div>
+              <select class="sort-sel" id="sortSel">
+                <option value="recent">Recently added</option>
+                <option value="pinned">Pinned first</option>
+                <option value="name">Name A–Z</option>
+                <option value="completion">Completion %</option>
+                <option value="status">Status</option>
+              </select>
+              <button class="btn primary" onclick="openNewProjectModal()">＋ Add</button>
+            </div>
+          </div>
+          <div class="filter-bar">
+            <button class="fbtn on" data-f="all">All</button>
+            <button class="fbtn" data-f="not-started">Not Started</button>
+            <button class="fbtn" data-f="in-progress">In Progress</button>
+            <button class="fbtn" data-f="done">Done</button>
+            <button class="fbtn" data-f="pinned">📌 Pinned</button>
+          </div>
+          <div class="proj-grid" id="projGrid"></div>
+        </section>
+      </div>
+
+      <!-- ═══ ACTIVITY TAB: recently completed + full log ═══ -->
+      <div class="page-tab" id="tabActivity" data-tab="activity">
+        <section class="recent-section" id="recentSection">
+          <div class="section-title">✅ Recently Completed</div>
+          <div class="recent-list" id="recentList"></div>
+        </section>
+        <div class="heatmap" style="margin-top:20px;">
+          <div class="section-title" style="margin-bottom:10px;">📜 Activity Log</div>
+          <div class="recent-list" id="activityLogList" style="max-height:420px;overflow-y:auto;"></div>
         </div>
-        <div class="note-grid" id="noteGrid"></div>
-      </section>
+      </div>
+
+      <!-- ═══ NOTES TAB ═══ -->
+      <div class="page-tab" id="tabNotes" data-tab="notes">
+        <section class="notes-section" id="notes">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div class="section-title" style="margin-bottom:0;">🗒 Quick Notes</div>
+            <button class="btn" onclick="openModal('noteModal')">＋ Add note</button>
+          </div>
+          <div class="note-grid" id="noteGrid"></div>
+        </section>
+      </div>
 
     </div>
   </main>
@@ -1619,7 +1638,19 @@ document.getElementById("mobOverlay").addEventListener("click",()=>{
   document.getElementById("mobOverlay").classList.remove("open");
 });
 
-function setActive(el){ document.querySelectorAll(".nav-item").forEach(x=>x.classList.remove("active")); el.classList.add("active"); }
+/* ════════════════════════════════════════
+   PAGE TABS
+════════════════════════════════════════ */
+function switchPageTab(tab, el, scrollToCalendar){
+  document.querySelectorAll(".page-tab").forEach(x=>x.classList.toggle("on", x.dataset.tab===tab));
+  document.querySelectorAll(".nav-item[data-tip]").forEach(x=>x.classList.remove("active"));
+  if(el) el.classList.add("active");
+  window.scrollTo({top:0});
+  // Mobile: close the drawer after picking a tab
+  document.getElementById("sidebar").classList.remove("mob-open");
+  document.getElementById("mobOverlay").classList.remove("open");
+  if(scrollToCalendar) setTimeout(()=>scrollToId("calendar"),60);
+}
 
 /* ════════════════════════════════════════
    FAB
