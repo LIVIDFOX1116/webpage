@@ -80,9 +80,14 @@ html[data-accent="slate"]  { --bg-base: #0f1923; }
 html[data-accent="ember"]  { --bg-base: #1f100a; }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* Belt-and-suspenders against horizontal scroll on real mobile browsers:
+   overflow-x:hidden on body alone doesn't reliably clip overflow caused
+   by position:fixed + transform descendants (the sidebar drawer) on
+   every mobile browser engine -- some scroll the <html> root instead. */
+html { overflow-x: hidden; width: 100%; }
 body {
   font-family: "Roboto", sans-serif; color: var(--ink);
-  min-height: 100vh; overflow-x: hidden;
+  min-height: 100vh; overflow-x: hidden; width: 100%; max-width: 100vw;
   background: var(--bg-base);
   transition: background .4s ease, color .3s ease;
 }
@@ -122,8 +127,19 @@ body {
 }
 .app.collapsed .sidebar { width: var(--sidebar-c); }
 @media (max-width: 900px) {
-  .sidebar { position: fixed; width: var(--sidebar-w) !important; transform: translateX(-110%); transition: transform .3s ease; z-index: 300; }
+  .sidebar { position: fixed; width: var(--sidebar-w) !important; max-width: 85vw; transform: translateX(-110%); transition: transform .3s ease; z-index: 300; }
   .sidebar.mob-open { transform: translateX(0); }
+  /* The desktop "collapse sidebar to icon rail" toggle doesn't make sense
+     for an off-canvas drawer -- and if .app.collapsed ever got toggled
+     while the drawer was open (e.g. by tapping this button, which sits
+     right at the top of the open drawer), it broke into an icon-only
+     drawer with no labels. The mobile hero's hamburger button is the
+     only way to open/close the drawer at this width. */
+  .toggle-btn { display: none; }
+  .app.collapsed .brand-name { opacity: 1; width: auto; }
+  .app.collapsed .brand { padding: 10px 12px; justify-content: flex-start; }
+  .app.collapsed .nav-item .nl { opacity: 1; width: auto; }
+  .app.collapsed .nav-item { justify-content: flex-start; padding: 10px 12px; }
 }
 
 /* Brand */
@@ -185,7 +201,7 @@ body {
 /* ══════════════════════════════════════════
    MAIN COLUMN
 ══════════════════════════════════════════ */
-.main { min-height: 100vh; padding-bottom: 80px; }
+.main { min-height: 100vh; padding-bottom: 80px; min-width: 0; }
 
 /* HERO */
 .hero {
@@ -555,7 +571,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
    auto-zoom on focus) below the tablet breakpoint.
 ══════════════════════════════════════════ */
 @media (max-width: 900px) {
-  .toggle-btn, .hero-mob-menu, .note-del {
+  .hero-mob-menu, .note-del {
     min-width:44px; min-height:44px; display:inline-flex;
     align-items:center; justify-content:center;
   }
@@ -595,7 +611,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
       <a class="nav-item" href="javascript:void(0)" data-tip="Projects" onclick="switchPageTab('projects',this)">
         <span class="ni material-icons-outlined">folder</span><span class="nl">Projects</span>
       </a>
-      <a class="nav-item" href="javascript:void(0)" data-tip="Calendar" onclick="switchPageTab('home',this,true)">
+      <a class="nav-item" href="javascript:void(0)" data-tip="Calendar" onclick="switchPageTab('calendar',this)">
         <span class="ni material-icons-outlined">calendar_month</span><span class="nl">Calendar</span>
       </a>
       <a class="nav-item" href="javascript:void(0)" data-tip="Activity" onclick="switchPageTab('activity',this)">
@@ -653,26 +669,8 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
           <div class="quick-btns">
             <button class="btn primary" onclick="openNewProjectModal()">＋ New Project</button>
             <button class="btn" onclick="openQuickTaskModal()">＋ Task</button>
-            <button class="btn" onclick="scrollToId('calendar')"><span class="material-icons-outlined">calendar_month</span> My Week</button>
+            <button class="btn" onclick="switchPageTab('calendar', document.querySelector('.nav-item[data-tip=Calendar]'))"><span class="material-icons-outlined">calendar_month</span> My Week</button>
           </div>
-        </section>
-
-        <!-- CALENDAR -->
-        <section class="cal-wrap" id="calendar">
-          <div class="section-title">This Week</div>
-          <div class="cal-strip" id="calStrip"></div>
-        </section>
-
-        <!-- FOCUS TODAY -->
-        <section class="focus" id="focusSection">
-          <div class="focus-hdr">
-            <div class="section-title" style="margin-bottom:0;">🎯 My Focus Today</div>
-            <div style="display:flex;gap:7px;">
-              <button class="btn" onclick="suggestFocus()">↺ Suggest</button>
-              <button class="btn" onclick="renderFocus([])">✕ Clear</button>
-            </div>
-          </div>
-          <div class="focus-list" id="focusList"></div>
         </section>
 
         <!-- HEATMAP -->
@@ -691,6 +689,29 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
               More
             </div>
           </div>
+        </section>
+
+      </div>
+
+      <!-- ═══ CALENDAR TAB: this week + today's focus ═══ -->
+      <div class="page-tab" id="tabCalendar" data-tab="calendar">
+
+        <!-- CALENDAR -->
+        <section class="cal-wrap" id="calendar">
+          <div class="section-title">This Week</div>
+          <div class="cal-strip" id="calStrip"></div>
+        </section>
+
+        <!-- FOCUS TODAY -->
+        <section class="focus" id="focusSection">
+          <div class="focus-hdr">
+            <div class="section-title" style="margin-bottom:0;">🎯 My Focus Today</div>
+            <div style="display:flex;gap:7px;">
+              <button class="btn" onclick="suggestFocus()">↺ Suggest</button>
+              <button class="btn" onclick="renderFocus([])">✕ Clear</button>
+            </div>
+          </div>
+          <div class="focus-list" id="focusList"></div>
         </section>
 
       </div>
@@ -1641,7 +1662,7 @@ document.getElementById("mobOverlay").addEventListener("click",()=>{
 /* ════════════════════════════════════════
    PAGE TABS
 ════════════════════════════════════════ */
-function switchPageTab(tab, el, scrollToCalendar){
+function switchPageTab(tab, el){
   document.querySelectorAll(".page-tab").forEach(x=>x.classList.toggle("on", x.dataset.tab===tab));
   document.querySelectorAll(".nav-item[data-tip]").forEach(x=>x.classList.remove("active"));
   if(el) el.classList.add("active");
@@ -1649,7 +1670,6 @@ function switchPageTab(tab, el, scrollToCalendar){
   // Mobile: close the drawer after picking a tab
   document.getElementById("sidebar").classList.remove("mob-open");
   document.getElementById("mobOverlay").classList.remove("open");
-  if(scrollToCalendar) setTimeout(()=>scrollToId("calendar"),60);
 }
 
 /* ════════════════════════════════════════
