@@ -79,6 +79,37 @@ website uses, so changes show up on the site immediately.
 
 See **[`mcp-server/README.md`](mcp-server/README.md)** for full setup and
 connection instructions for both Claude Code and the Claude Desktop app.
+This only works for Claude running locally (Claude Code / Claude Desktop) --
+it's a process on your own machine, not reachable over the network.
+
+## Remote agent API (ChatGPT, or any AI agent)
+
+`api/` is a set of Vercel serverless functions exposing the same actions
+(list/create/update/complete tasks, log progress, get a summary) as plain
+HTTP endpoints at `https://timeline-planner-five.vercel.app/api/...`, so
+agents that *can't* run a local process -- like a ChatGPT Custom GPT -- can
+still read and update your planner. It's the same underlying logic as
+`mcp-server/`, just reachable remotely.
+
+Every request needs `Authorization: Bearer <AGENT_API_KEY>`. The key and
+the account it acts as (`TIMELINE_EMAIL`/`TIMELINE_PASSWORD`) are Vercel
+environment variables, not in this repo -- set them in the Vercel dashboard
+under Project Settings → Environment Variables. **Treat `AGENT_API_KEY` like
+a password**: anyone who has it can read and change this account's data
+remotely.
+
+### Connecting a ChatGPT Custom GPT
+
+1. Go to a Custom GPT's configuration → **Actions** → **Create new action**
+2. Paste in the contents of **[`openapi.yaml`](openapi.yaml)** (import from the raw
+   file, or paste the YAML directly)
+3. Set Authentication → **API Key**, Auth Type **Bearer**, and paste your
+   `AGENT_API_KEY`
+4. Try asking it something like "what's my progress this week?" or "add a
+   task to [project]"
+
+The same `openapi.yaml` + bearer key works for any other agent/tool that
+can call an HTTP API with a header, not just ChatGPT.
 
 ## Where the data lives
 
