@@ -127,19 +127,11 @@ body {
 }
 .app.collapsed .sidebar { width: var(--sidebar-c); }
 @media (max-width: 900px) {
-  .sidebar { position: fixed; width: var(--sidebar-w) !important; max-width: 85vw; transform: translateX(-110%); transition: transform .3s ease; z-index: 300; }
-  .sidebar.mob-open { transform: translateX(0); }
-  /* The desktop "collapse sidebar to icon rail" toggle doesn't make sense
-     for an off-canvas drawer -- and if .app.collapsed ever got toggled
-     while the drawer was open (e.g. by tapping this button, which sits
-     right at the top of the open drawer), it broke into an icon-only
-     drawer with no labels. The mobile hero's hamburger button is the
-     only way to open/close the drawer at this width. */
-  .toggle-btn { display: none; }
-  .app.collapsed .brand-name { opacity: 1; width: auto; }
-  .app.collapsed .brand { padding: 10px 12px; justify-content: flex-start; }
-  .app.collapsed .nav-item .nl { opacity: 1; width: auto; }
-  .app.collapsed .nav-item { justify-content: flex-start; padding: 10px 12px; }
+  /* The bottom tab bar (below) replaces the sidebar entirely on mobile --
+     no off-canvas drawer anymore, so none of the old drawer-state CSS
+     (position:fixed/transform/mob-open, collapsed-state overrides) is
+     needed here. */
+  .sidebar { display: none; }
 }
 
 /* Brand */
@@ -280,22 +272,41 @@ body {
 .section-title { font-family: "Poppins"; font-size: 19px; font-weight: 700; margin-bottom: 12px; }
 
 /* ══════════════════════════════════════════
-   CALENDAR STRIP
+   CALENDAR -- MONTH GRID
 ══════════════════════════════════════════ */
 .cal-wrap { margin-bottom: 22px; animation: revealUp .5s .15s both; }
-.cal-strip { display: flex; gap: 9px; overflow-x: auto; padding-bottom: 4px; }
-.cal-day {
-  min-width: 96px; padding: 11px 10px; border-radius: 13px;
-  background: var(--g0); border: 1px solid var(--gb);
-  backdrop-filter: blur(10px); text-align: center; cursor: pointer;
-  transition: var(--transition); flex-shrink: 0;
+.cal-month-hdr { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.cal-month-title { font-family: "Poppins"; font-weight: 700; font-size: 17px; min-width: 150px; text-align: center; }
+.cal-nav-btn {
+  background: var(--g0); border: 1px solid var(--gb); border-radius: 9px;
+  width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; color: var(--ink); transition: var(--transition); flex-shrink: 0;
 }
-.cal-day:hover { background: var(--g1); transform: translateY(-2px); }
-.cal-day.active { border-color: rgba(80,150,255,.75); background: rgba(80,150,255,.2); box-shadow: 0 0 0 2px rgba(80,150,255,.25); }
-.cal-day.today .cd { color: #7dd8ff; }
-.cw { font-size: 11px; font-family: "Poppins"; font-weight: 600; opacity: .6; text-transform: uppercase; letter-spacing: .4px; }
-.cd { font-size: 24px; font-weight: 700; font-family: "Poppins"; margin-top: 2px; }
-.cc { margin-top: 5px; font-size: 11px; opacity: .7; }
+.cal-nav-btn:hover { background: var(--g1); }
+.cal-dow-row {
+  display: grid; grid-template-columns: repeat(7,1fr); gap: 6px; margin-bottom: 6px;
+  text-align: center; font-size: 11px; opacity: .55; font-family: "Poppins";
+  font-weight: 600; text-transform: uppercase; letter-spacing: .4px;
+}
+.cal-month-grid { display: grid; grid-template-columns: repeat(7,1fr); gap: 6px; }
+.cal-mday {
+  aspect-ratio: 1; min-height: 46px; border-radius: 11px; padding: 6px 5px;
+  background: var(--g0); border: 1px solid var(--gb); cursor: pointer;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between;
+  transition: var(--transition);
+}
+.cal-mday:hover { background: var(--g1); transform: translateY(-1px); }
+.cal-mday.outside { opacity: .32; }
+.cal-mday.today { border-color: rgba(80,150,255,.75); box-shadow: 0 0 0 2px rgba(80,150,255,.2); }
+.cal-mday.active { background: rgba(80,150,255,.22); border-color: rgba(80,150,255,.8); }
+.cal-mday .mdn { font-family: "Poppins"; font-weight: 700; font-size: 13px; }
+.cal-mday .mdd { align-self: flex-end; font-size: 10px; background: rgba(80,150,255,.35); border-radius: 999px; padding: 1px 6px; font-weight: 600; }
+@media (max-width: 700px) {
+  .cal-mday { min-height: 38px; padding: 4px; }
+  .cal-mday .mdn { font-size: 11.5px; }
+  .cal-mday .mdd { font-size: 9px; padding: 0 4px; }
+  .cal-dow-row { font-size: 9.5px; }
+}
 
 /* ══════════════════════════════════════════
    FOCUS TODAY
@@ -554,10 +565,6 @@ select.modal-input option { background: var(--bg-base); }
 .kbd-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; opacity: .85; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
 kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; padding: 2px 7px; font-size: 11.5px; font-family: "Poppins"; }
 
-/* Mobile overlay */
-.mob-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 299; }
-@media (max-width:900px) { .mob-overlay.open { display: block; } }
-
 /* ══════════════════════════════════════════
    KEYFRAMES
 ══════════════════════════════════════════ */
@@ -583,13 +590,52 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
     font-size:16px;
   }
 }
+
+/* ══════════════════════════════════════════
+   BOTTOM TAB BAR -- mobile nav, replaces the
+   sidebar drawer entirely below 900px.
+══════════════════════════════════════════ */
+.bottom-tabs {
+  display: none;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 250;
+  background: var(--g1); border-top: 1px solid var(--gb);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+}
+.bottom-tabs-row { display: flex; justify-content: space-around; align-items: center; }
+.bottom-tab-item {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  background: none; border: none; color: var(--ink2); cursor: pointer;
+  padding: 6px 4px; border-radius: 10px; flex: 1; min-width: 0;
+  font-family: "Poppins"; font-size: 10.5px; transition: color .2s;
+}
+.bottom-tab-item .material-icons-outlined { font-size: 22px; transition: color .2s; }
+.bottom-tab-item.active { color: var(--ink); }
+.bottom-tab-item.active .material-icons-outlined { color: #5596ff; }
+@media (max-width: 900px) {
+  .bottom-tabs { display: block; }
+  .main { padding-bottom: 150px; }
+  .fab { bottom: 84px; }
+  .toast-con { bottom: 146px; }
+}
+
+/* ══════════════════════════════════════════
+   HOME HUB -- richer mobile layout: stat pills
+   and quick actions as a tappable grid instead
+   of a wrapped row. Desktop untouched.
+══════════════════════════════════════════ */
+@media (max-width: 900px) {
+  .pills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pill { text-align: center; padding: 10px 6px; font-size: 13px; }
+  .quick-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .quick-btns .btn { justify-content: center; padding: 14px 10px; }
+}
 </style>
 </head>
 <body>
 
 <div id="vanta-bg"></div>
 <div class="toast-con" id="toastCon"></div>
-<div class="mob-overlay" id="mobOverlay"></div>
 
 <div class="app" id="app">
 
@@ -605,19 +651,19 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 
     <!-- Nav links -->
     <nav class="nav">
-      <a class="nav-item active" href="javascript:void(0)" data-tip="Dashboard" onclick="switchPageTab('home',this)">
+      <a class="nav-item active" href="javascript:void(0)" data-tip="Dashboard" data-tab="home" onclick="switchPageTab('home')">
         <span class="ni material-icons-outlined">home</span><span class="nl">Dashboard</span>
       </a>
-      <a class="nav-item" href="javascript:void(0)" data-tip="Projects" onclick="switchPageTab('projects',this)">
+      <a class="nav-item" href="javascript:void(0)" data-tip="Projects" data-tab="projects" onclick="switchPageTab('projects')">
         <span class="ni material-icons-outlined">folder</span><span class="nl">Projects</span>
       </a>
-      <a class="nav-item" href="javascript:void(0)" data-tip="Calendar" onclick="switchPageTab('calendar',this)">
+      <a class="nav-item" href="javascript:void(0)" data-tip="Calendar" data-tab="calendar" onclick="switchPageTab('calendar')">
         <span class="ni material-icons-outlined">calendar_month</span><span class="nl">Calendar</span>
       </a>
-      <a class="nav-item" href="javascript:void(0)" data-tip="Activity" onclick="switchPageTab('activity',this)">
+      <a class="nav-item" href="javascript:void(0)" data-tip="Activity" data-tab="activity" onclick="switchPageTab('activity')">
         <span class="ni material-icons-outlined">local_fire_department</span><span class="nl">Activity</span>
       </a>
-      <a class="nav-item" href="javascript:void(0)" data-tip="Notes" onclick="switchPageTab('notes',this)">
+      <a class="nav-item" href="javascript:void(0)" data-tip="Notes" data-tab="notes" onclick="switchPageTab('notes')">
         <span class="ni material-icons-outlined">description</span><span class="nl">Notes</span>
       </a>
       <div class="nav-sep"></div>
@@ -650,7 +696,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 
     <!-- HERO -->
     <header class="hero" id="dashboard">
-      <button class="hero-mob-menu" id="mobMenuBtn" aria-label="Open navigation menu"><span class="material-icons-outlined">menu</span></button>
+      <button class="hero-mob-menu" id="mobSettingsBtn" aria-label="Open settings"><span class="material-icons-outlined">settings</span></button>
       <h1>TIMELINE</h1>
       <div class="subtitle">your personal project planner</div>
     </header>
@@ -669,7 +715,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
           <div class="quick-btns">
             <button class="btn primary" onclick="openNewProjectModal()">＋ New Project</button>
             <button class="btn" onclick="openQuickTaskModal()">＋ Task</button>
-            <button class="btn" onclick="switchPageTab('calendar', document.querySelector('.nav-item[data-tip=Calendar]'))"><span class="material-icons-outlined">calendar_month</span> My Week</button>
+            <button class="btn" onclick="switchPageTab('calendar')"><span class="material-icons-outlined">calendar_month</span> My Week</button>
           </div>
         </section>
 
@@ -698,8 +744,16 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 
         <!-- CALENDAR -->
         <section class="cal-wrap" id="calendar">
-          <div class="section-title">This Week</div>
-          <div class="cal-strip" id="calStrip"></div>
+          <div class="cal-month-hdr">
+            <button class="cal-nav-btn" id="calPrevBtn" aria-label="Previous month"><span class="material-icons-outlined">chevron_left</span></button>
+            <div class="cal-month-title" id="calMonthTitle">—</div>
+            <button class="cal-nav-btn" id="calNextBtn" aria-label="Next month"><span class="material-icons-outlined">chevron_right</span></button>
+            <button class="btn" id="calTodayBtn" style="margin-left:auto;">Today</button>
+          </div>
+          <div class="cal-dow-row">
+            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+          </div>
+          <div class="cal-month-grid" id="calMonthGrid"></div>
         </section>
 
         <!-- FOCUS TODAY -->
@@ -773,6 +827,27 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
     </div>
   </main>
 </div>
+
+<!-- ═══════════════ BOTTOM TAB BAR (mobile only) ═══════════════ -->
+<nav class="bottom-tabs" id="bottomTabs">
+  <div class="bottom-tabs-row">
+    <button class="bottom-tab-item active" data-tab="home" onclick="switchPageTab('home')">
+      <span class="material-icons-outlined">home</span>Home
+    </button>
+    <button class="bottom-tab-item" data-tab="projects" onclick="switchPageTab('projects')">
+      <span class="material-icons-outlined">folder</span>Projects
+    </button>
+    <button class="bottom-tab-item" data-tab="calendar" onclick="switchPageTab('calendar')">
+      <span class="material-icons-outlined">calendar_month</span>Calendar
+    </button>
+    <button class="bottom-tab-item" data-tab="activity" onclick="switchPageTab('activity')">
+      <span class="material-icons-outlined">local_fire_department</span>Activity
+    </button>
+    <button class="bottom-tab-item" data-tab="notes" onclick="switchPageTab('notes')">
+      <span class="material-icons-outlined">description</span>Notes
+    </button>
+  </div>
+</nav>
 
 <!-- FAB -->
 <div class="fab" id="fab">
@@ -1273,29 +1348,57 @@ function renderRecent() {
 }
 
 /* ════════════════════════════════════════
-   CALENDAR
+   CALENDAR -- month grid
 ════════════════════════════════════════ */
 let calActive = null;
+let calViewDate = new Date();
 
-function renderCal() {
-  const box=document.getElementById("calStrip"); box.innerHTML="";
-  for(let i=0;i<7;i++){
-    const d=new Date(); d.setDate(d.getDate()+i);
+function renderMonthCal() {
+  const grid=document.getElementById("calMonthGrid");
+  const title=document.getElementById("calMonthTitle");
+  const first=new Date(calViewDate.getFullYear(), calViewDate.getMonth(), 1);
+  title.textContent = first.toLocaleDateString(undefined,{month:"long",year:"numeric"});
+
+  const startOffset=first.getDay();
+  const daysInMonth=new Date(first.getFullYear(), first.getMonth()+1, 0).getDate();
+  const daysInPrevMonth=new Date(first.getFullYear(), first.getMonth(), 0).getDate();
+  const totalCells=Math.ceil((startOffset+daysInMonth)/7)*7;
+
+  const dueCounts={};
+  loadP().forEach(p=>(p.tasks||[]).forEach(t=>{ if(t.due&&!t.done) dueCounts[t.due]=(dueCounts[t.due]||0)+1; }));
+
+  grid.innerHTML="";
+  for(let i=0;i<totalCells;i++){
+    let dayNum, monthOffset=0, outside=false;
+    if(i<startOffset){ dayNum=daysInPrevMonth-startOffset+1+i; monthOffset=-1; outside=true; }
+    else if(i>=startOffset+daysInMonth){ dayNum=i-(startOffset+daysInMonth)+1; monthOffset=1; outside=true; }
+    else { dayNum=i-startOffset+1; }
+    const d=new Date(first.getFullYear(), first.getMonth()+monthOffset, dayNum);
     const ds=fd(d);
-    const cnt=loadP().reduce((n,p)=>n+(p.tasks||[]).filter(t=>t.due===ds&&!t.done).length,0);
-    const el=document.createElement("div");
-    el.className=`cal-day${calActive===ds?" active":""}${ds===TODAY?" today":""}`;
-    el.innerHTML=`<div class="cw">${d.toLocaleDateString(undefined,{weekday:"short"})}</div>
-                  <div class="cd">${d.getDate()}</div>
-                  <div class="cc">${cnt>0?`${cnt} due`:ds===TODAY?"today":"—"}</div>`;
-    el.addEventListener("click",()=>{
+    const cnt=dueCounts[ds]||0;
+    const cell=document.createElement("div");
+    cell.className=`cal-mday${outside?" outside":""}${ds===TODAY?" today":""}${calActive===ds?" active":""}`;
+    cell.innerHTML=`<span class="mdn">${dayNum}</span>${cnt?`<span class="mdd">${cnt}</span>`:""}`;
+    cell.addEventListener("click",()=>{
       calActive=calActive===ds?null:ds;
-      renderCal(); renderProjects();
+      renderMonthCal(); renderProjects();
       calActive?suggestFocusForDay(calActive):suggestFocus();
     });
-    box.appendChild(el);
+    grid.appendChild(cell);
   }
 }
+function calShiftMonth(delta){
+  calViewDate=new Date(calViewDate.getFullYear(), calViewDate.getMonth()+delta, 1);
+  renderMonthCal();
+}
+function calGoToday(){
+  calViewDate=new Date();
+  calActive=TODAY;
+  renderMonthCal(); renderProjects(); suggestFocusForDay(TODAY);
+}
+document.getElementById("calPrevBtn").addEventListener("click",()=>calShiftMonth(-1));
+document.getElementById("calNextBtn").addEventListener("click",()=>calShiftMonth(1));
+document.getElementById("calTodayBtn").addEventListener("click",calGoToday);
 
 /* ════════════════════════════════════════
    FOCUS TODAY
@@ -1649,27 +1752,20 @@ document.getElementById("epName").addEventListener("keydown",e=>{ if(e.key==="En
 document.getElementById("toggleSidebar").addEventListener("click",()=>{
   document.getElementById("app").classList.toggle("collapsed");
 });
-// Mobile
-document.getElementById("mobMenuBtn").addEventListener("click",()=>{
-  document.getElementById("sidebar").classList.add("mob-open");
-  document.getElementById("mobOverlay").classList.add("open");
-});
-document.getElementById("mobOverlay").addEventListener("click",()=>{
-  document.getElementById("sidebar").classList.remove("mob-open");
-  document.getElementById("mobOverlay").classList.remove("open");
+// Mobile: the hero's settings icon opens Settings directly (no drawer anymore --
+// the bottom tab bar is the primary mobile nav, see switchPageTab below)
+document.getElementById("mobSettingsBtn").addEventListener("click",()=>{
+  document.getElementById("s_displayName").value = CU.displayName;
+  openModal("settingsModal");
 });
 
 /* ════════════════════════════════════════
    PAGE TABS
 ════════════════════════════════════════ */
-function switchPageTab(tab, el){
+function switchPageTab(tab){
   document.querySelectorAll(".page-tab").forEach(x=>x.classList.toggle("on", x.dataset.tab===tab));
-  document.querySelectorAll(".nav-item[data-tip]").forEach(x=>x.classList.remove("active"));
-  if(el) el.classList.add("active");
+  document.querySelectorAll(".nav-item[data-tab], .bottom-tab-item").forEach(x=>x.classList.toggle("active", x.dataset.tab===tab));
   window.scrollTo({top:0});
-  // Mobile: close the drawer after picking a tab
-  document.getElementById("sidebar").classList.remove("mob-open");
-  document.getElementById("mobOverlay").classList.remove("open");
 }
 
 /* ════════════════════════════════════════
@@ -1709,7 +1805,7 @@ document.addEventListener("keydown",e=>{
    REFRESH ALL
 ════════════════════════════════════════ */
 function refresh(){
-  renderWelcome(); renderCal(); renderProjects(); renderHeatmap(); renderRecent(); renderNotes(); renderActivityLog();
+  renderWelcome(); renderMonthCal(); renderProjects(); renderHeatmap(); renderRecent(); renderNotes(); renderActivityLog();
   if(calActive) suggestFocusForDay(calActive); else suggestFocus();
 }
 
