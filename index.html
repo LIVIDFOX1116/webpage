@@ -87,7 +87,7 @@ html[data-accent="ember"]  { --bg-base: #1f100a; }
 html { overflow-x: hidden; width: 100%; }
 body {
   font-family: "Roboto", sans-serif; color: var(--ink);
-  min-height: 100vh; overflow-x: hidden; width: 100%; max-width: 100vw;
+  min-height: 100vh; min-height: 100dvh; overflow-x: hidden; width: 100%; max-width: 100vw;
   background: var(--bg-base);
   transition: background .4s ease, color .3s ease;
 }
@@ -103,7 +103,7 @@ body {
 .app {
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr;
-  min-height: 100vh;
+  min-height: 100vh; min-height: 100dvh;
   transition: grid-template-columns .3s ease;
 }
 .app.collapsed { grid-template-columns: var(--sidebar-c) 1fr; }
@@ -113,7 +113,7 @@ body {
    SIDEBAR
 ══════════════════════════════════════════ */
 .sidebar {
-  position: sticky; top: 0; height: 100vh;
+  position: sticky; top: 0; height: 100vh; height: 100dvh;
   width: var(--sidebar-w);
   padding: 16px 12px;
   background: var(--g0);
@@ -201,7 +201,7 @@ body {
 /* ══════════════════════════════════════════
    MAIN COLUMN
 ══════════════════════════════════════════ */
-.main { min-height: 100vh; padding-bottom: 80px; min-width: 0; }
+.main { min-height: 100vh; min-height: 100dvh; padding-bottom: 80px; min-width: 0; }
 
 /* HERO */
 .hero {

@@ -37,7 +37,7 @@ html[data-accent="purple"] { --bg-base:#160d2b; }
 html[data-accent="slate"]  { --bg-base:#0f1923; }
 html[data-accent="ember"]  { --bg-base:#1f100a; }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:"Roboto",sans-serif;color:var(--ink);min-height:100vh;overflow-x:hidden;background:var(--bg-base);transition:background .4s ease,color .3s ease;}
+body{font-family:"Roboto",sans-serif;color:var(--ink);min-height:100vh;min-height:100dvh;overflow-x:hidden;background:var(--bg-base);transition:background .4s ease,color .3s ease;}
 #vanta-bg{position:fixed;inset:0;z-index:-1;transition:opacity .4s;overflow:hidden;}
 ::-webkit-scrollbar{width:5px;height:5px;}
 ::-webkit-scrollbar-track{background:rgba(255,255,255,.04);}
@@ -213,7 +213,7 @@ select.fi option{background:var(--bg-base);}
 /* ════════════════════════════════════════
    RIGHT — REFERENCES
 ════════════════════════════════════════ */
-.refs-col{position:sticky;top:65px;max-height:calc(100vh - 85px);display:flex;flex-direction:column;}
+.refs-col{position:sticky;top:65px;max-height:calc(100vh - 85px);max-height:calc(100dvh - 85px);display:flex;flex-direction:column;}
 .refs-panel{
   display:flex;flex-direction:column;
   background:var(--g1);border:1px solid var(--gb);
