@@ -32,11 +32,31 @@ async function readDb() {
   }
 }
 
+/* On Windows, rename() over a file that another request is reading at
+   that instant fails with EPERM/EACCES/EBUSY. The lock clears within
+   milliseconds, so retry with a short backoff instead of failing (an
+   unhandled failure here used to crash the whole server). */
+const RETRYABLE = new Set(["EPERM", "EACCES", "EBUSY"]);
+async function renameWithRetry(from, to, attempts = 10) {
+  for (let i = 0; ; i++) {
+    try { return await fs.rename(from, to); }
+    catch (e) {
+      if (!RETRYABLE.has(e.code) || i >= attempts - 1) throw e;
+      await new Promise(r => setTimeout(r, 20 * (i + 1)));
+    }
+  }
+}
+
 async function writeDbAtomic(db) {
   await ensureDataDir();
   const tmp = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(db, null, 2), "utf8");
-  await fs.rename(tmp, DB_FILE);
+  try {
+    await renameWithRetry(tmp, DB_FILE);
+  } catch (e) {
+    await fs.unlink(tmp).catch(() => {});
+    throw e;
+  }
 }
 
 /* Read-modify-write under the queue so two requests editing the DB

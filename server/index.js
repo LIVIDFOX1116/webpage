@@ -446,6 +446,12 @@ app.delete("/api/memory", requireAuth, async (req, res) => {
 
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 
+/* Express 4 doesn't catch errors thrown by async route handlers. Log
+   them instead of letting one failed request take the server down. */
+process.on("unhandledRejection", (err) => {
+  console.error("Request failed:", err && err.message ? err.message : err);
+});
+
 runMigrations().then(() => {
   app.listen(PORT, () => {
     console.log(`TIMELINE running at http://localhost:${PORT}`);

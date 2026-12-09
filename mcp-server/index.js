@@ -40,6 +40,7 @@ requireEnv("TIMELINE_PASSWORD", TIMELINE_PASSWORD);
 let token = null;
 
 async function api(pathname, { method = "GET", body } = {}, retry = true) {
+  await ensureSignedIn();
   const res = await fetch(`${SERVER_URL}${pathname}`, {
     method,
     headers: {
@@ -58,8 +59,15 @@ async function api(pathname, { method = "GET", body } = {}, retry = true) {
   return data;
 }
 
-async function ensureSignedIn() {
-  if (token) return;
+/* Tools fire several API calls in parallel; share one in-flight sign-in
+   instead of starting a login (and a db write) per call. */
+let signingIn = null;
+function ensureSignedIn() {
+  if (token) return Promise.resolve();
+  if (!signingIn) signingIn = doSignIn().finally(() => { signingIn = null; });
+  return signingIn;
+}
+async function doSignIn() {
   let res;
   try {
     res = await fetch(`${SERVER_URL}/api/auth/login`, {
@@ -68,13 +76,13 @@ async function ensureSignedIn() {
       body: JSON.stringify({ email: TIMELINE_EMAIL, password: TIMELINE_PASSWORD }),
     });
   } catch (e) {
-    console.error(`Couldn't reach the TIMELINE server at ${SERVER_URL}. Is it running? (npm start in the project root)`);
-    process.exit(1);
+    // Don't exit: Claude would mark the whole MCP server as failed. Surface
+    // the problem on the tool call instead, so starting TIMELINE fixes it live.
+    throw new Error(`Couldn't reach the TIMELINE server at ${SERVER_URL}. Start it first: run "npm start" in the TIMELINE folder.`);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    console.error(`Sign-in failed: ${data.error || res.status}. Make sure you've signed up with this email in the app first.`);
-    process.exit(1);
+    throw new Error(`TIMELINE sign-in failed: ${data.error || res.status}. Check TIMELINE_EMAIL/TIMELINE_PASSWORD in mcp-server/.env match your TIMELINE account.`);
   }
   token = data.token;
 }
@@ -561,7 +569,8 @@ server.prompt(
 
 /* ─── START ─── */
 async function main() {
-  await ensureSignedIn();
+  // Sign-in happens lazily on the first tool call (see api()), so the MCP
+  // server connects even if TIMELINE isn't running yet.
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }
