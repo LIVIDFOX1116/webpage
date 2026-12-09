@@ -82,6 +82,14 @@ In **Settings → AI** each user picks a provider:
   field. TIVI's identity files are sent as a cached prompt block, so repeat
   messages are cheaper. Server-side refusal fallbacks are on.
 - **ChatGPT**: paste your own OpenAI API key.
+- **Local model (LM Studio)**: free, no key, runs on your own GPU. In LM
+  Studio, load a model with a **context length of 16384 or more** (TIVI's
+  prompt is about 7k tokens), then start the server (Developer tab → Start
+  Server, or `lms server start`). Pick the model in Settings → AI; the list
+  comes live from LM Studio. Tested well: `qwen/qwen3.5-9b` (fits a 16 GB
+  GPU, ~3–20s replies). Large "thinking" models can use up the whole context
+  reasoning and never answer. Override the address with `LMSTUDIO_BASE_URL`
+  (default `http://localhost:1234/v1`).
 - **Local model (Ollama)**: free, no key, runs on your own GPU (see below).
 
 Then click **Test Connection**.

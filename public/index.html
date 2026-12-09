@@ -1272,6 +1272,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
         <select class="modal-input" id="aiProviderSel" style="margin-bottom:10px;" onchange="renderAiProviderFields()">
           <option value="anthropic">Claude (your Anthropic API key)</option>
           <option value="openai">ChatGPT (your OpenAI API key)</option>
+          <option value="lmstudio">Local model via LM Studio (free, runs on your own GPU)</option>
           <option value="ollama">Local model via Ollama (free, runs on your own computer)</option>
         </select>
 
@@ -2487,7 +2488,7 @@ async function sendAiMessage(containerId,historyArr,input){
   if(thinking) thinking.remove();
   if(error){
     const el=appendAiMsg(containerId,`⚠ ${error}`,false);
-    if(/Settings → AI|isn't linked|Ollama/.test(error)){
+    if(/Settings → AI|isn't linked|Ollama|LM Studio/.test(error)){
       const b=document.createElement("button");
       b.className="btn primary"; b.style.cssText="padding:6px 12px;font-size:12px;margin-top:8px;display:block;";
       b.textContent="🔗 Open AI settings"; b.onclick=openAiSetup;
@@ -2515,6 +2516,8 @@ const AI_PROVIDER_INFO={
   openai:{ needsKey:true, models:[], placeholder:"Model (default: gpt-4o-mini)",
     help:`Create a key at <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com</a> → API keys. It starts with <code>sk-</code>.` },
   ollama:{ needsKey:false, models:["qwen3:14b","llama3.2"], placeholder:"Model (default: llama3.2, recommended: qwen3:14b)", help:"" },
+  lmstudio:{ needsKey:false, models:[], liveModels:true, placeholder:"Model (blank = whichever model LM Studio has loaded)",
+    note:"In LM Studio: load a model with a context length of 16384+ tokens, then Developer tab → Start Server." },
 };
 let _aiCfg=null;
 async function loadAiSettings(){
@@ -2535,10 +2538,21 @@ function renderAiProviderFields(){
   document.getElementById("aiKeyInput").value="";
   const st=(_aiCfg&&_aiCfg.keys&&_aiCfg.keys[provider])||{source:"none"};
   const el=document.getElementById("aiKeyStatus");
+  document.getElementById("aiTestResult").textContent=info.note||"";
+  document.getElementById("aiTestResult").style.color="";
+  if(info.liveModels) fillLiveModels(provider);
   if(!info.needsKey){ el.innerHTML=""; return; }
   if(st.source==="yours") el.innerHTML=`✅ Your key is linked (${esc(st.hint||"")}). <a href="#" onclick="removeAiKey();return false;" style="opacity:.8;">Remove</a>`;
   else if(st.source==="server") el.innerHTML=`Using the server owner's key. Add your own to use your account instead.`;
   else el.innerHTML=`<span style="color:#ffb86b;">No key linked yet.</span>`;
+}
+/* Ask the server which models the local provider can serve right now. */
+async function fillLiveModels(provider){
+  const { ok, data } = await api(`/api/ai/models?provider=${encodeURIComponent(provider)}`);
+  if(document.getElementById("aiProviderSel").value!==provider) return;
+  const models=(ok&&data.models)||[];
+  document.getElementById("aiModelList").innerHTML=models.map(m=>`<option value="${esc(m)}">`).join("");
+  if(!models.length && data.error){ const r=document.getElementById("aiTestResult"); r.textContent=`⚠ ${data.error} Start it in LM Studio → Developer tab.`; r.style.color="#ffb86b"; }
 }
 async function saveAiKey(){
   const provider=document.getElementById("aiProviderSel").value;

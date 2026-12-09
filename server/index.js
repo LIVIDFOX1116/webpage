@@ -18,6 +18,7 @@ import { hashPassword, verifyPassword, newToken, newId } from "./auth.js";
 import * as ollamaProvider from "./providers/ollama.js";
 import * as anthropicProvider from "./providers/anthropic.js";
 import * as openaiProvider from "./providers/openai.js";
+import * as lmstudioProvider from "./providers/lmstudio.js";
 import { buildTiviPromptParts, loadTiviIdentity } from "./tivi.js";
 import { encryptSecret, decryptSecret, keyHint } from "./secrets.js";
 
@@ -26,8 +27,9 @@ dotenv.config({ path: path.join(__dirname, "..", ".env") });
 
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
 const PORT = process.env.PORT || 4100;
-const PROVIDERS = { ollama: ollamaProvider, anthropic: anthropicProvider, openai: openaiProvider };
+const PROVIDERS = { ollama: ollamaProvider, anthropic: anthropicProvider, openai: openaiProvider, lmstudio: lmstudioProvider };
 const KEY_PROVIDERS = ["anthropic", "openai"];
+const LOCAL_PROVIDERS = ["ollama", "lmstudio"]; // run on this machine, no key needed
 const ENV_KEYS = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" };
 
 /* A user's own linked key wins; the server owner's .env key is the
@@ -37,6 +39,7 @@ async function providerCreds(name, user) {
     const own = await decryptSecret(((user && user.aiKeys) || {})[name]);
     return { apiKey: own || process.env[ENV_KEYS[name]] || null };
   }
+  if (name === "lmstudio") return { baseUrl: process.env.LMSTUDIO_BASE_URL };
   return { baseUrl: process.env.OLLAMA_BASE_URL };
 }
 async function keyStatus(user, name) {
@@ -394,7 +397,7 @@ app.get("/api/ai/config", requireAuth, async (req, res) => {
     provider,
     model: prefs.aiModel || "",
     keys,
-    linked: provider === "ollama" ? true : keys[provider]?.source !== "none",
+    linked: LOCAL_PROVIDERS.includes(provider) ? true : keys[provider]?.source !== "none",
     ollamaBaseUrl: process.env.OLLAMA_BASE_URL || "http://localhost:11434",
   });
 });
@@ -429,6 +432,17 @@ app.delete("/api/ai/key/:provider", requireAuth, async (req, res) => {
     if (user.aiKeys) delete user.aiKeys[req.params.provider];
   });
   res.json({ ok: true });
+});
+
+/* Models a local provider can serve right now (fills the model picker). */
+app.get("/api/ai/models", requireAuth, async (req, res) => {
+  const name = req.query.provider;
+  if (name !== "lmstudio") return res.json({ models: [] });
+  try {
+    res.json({ models: await lmstudioProvider.listModels(await providerCreds(name, req.user)) });
+  } catch {
+    res.json({ models: [], error: "LM Studio's server isn't running." });
+  }
 });
 
 app.get("/api/ai/test", requireAuth, async (req, res) => {
