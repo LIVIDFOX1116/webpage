@@ -18,6 +18,7 @@ import { hashPassword, verifyPassword, newToken, newId } from "./auth.js";
 import * as ollamaProvider from "./providers/ollama.js";
 import * as anthropicProvider from "./providers/anthropic.js";
 import * as openaiProvider from "./providers/openai.js";
+import { buildTiviSystemPrompt, loadTiviIdentity } from "./tivi.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
@@ -59,9 +60,11 @@ async function runMigrations() {
     }
     db.workItems = db.workItems || {};
     db.memory = db.memory || {};
+    db.reminders = db.reminders || {};
     for (const uid of Object.keys(db.users || {})) {
       if (!db.workItems[uid]) db.workItems[uid] = [];
       if (!db.memory[uid]) db.memory[uid] = [];
+      if (!db.reminders[uid]) db.reminders[uid] = [];
     }
   });
 }
@@ -110,6 +113,8 @@ app.post("/api/auth/signup", async (req, res) => {
     db.workItems[id] = [];
     db.memory = db.memory || {};
     db.memory[id] = [];
+    db.reminders = db.reminders || {};
+    db.reminders[id] = [];
     const token = newToken();
     db.sessions[token] = { userId: id, createdAt: Date.now() };
     return { token, user: userPublic(user) };
@@ -315,81 +320,54 @@ app.put("/api/notes", requireAuth, async (req, res) => {
   res.json({ notes });
 });
 
-/* ─── AI ASSISTANT ───
-   Context-building: a compact text snapshot of the user's own data
-   (never sent anywhere except the provider the user themselves chose),
-   plus their saved memory. The system prompt instructs the model to
-   propose data changes as a fenced ```action block instead of claiming
-   it already made them -- the client renders that as a confirm/cancel
-   preview rather than applying it silently. */
-function buildContextSummary(userId, db) {
-  const projects = db.projects[userId] || [];
-  const workItems = (db.workItems || {})[userId] || [];
-  const today = new Date().toISOString().slice(0, 10);
+/* ─── AI ASSISTANT = TIVI ───
+   The system prompt is built in server/tivi.js from TIVI's identity
+   files (tivi/*.md) plus a task-level snapshot of the user's data.
+   The model proposes changes as a fenced ```actions block; the client
+   renders it as a confirm/cancel preview, never applying silently. */
 
-  let totalTasks = 0, doneTasks = 0, overdue = 0;
-  const projLines = projects.map(p => {
-    const tasks = (p.phases || []).flatMap(ph => ph.tasks || []);
-    totalTasks += tasks.length;
-    doneTasks += tasks.filter(t => t.done).length;
-    overdue += tasks.filter(t => !t.done && t.due && t.due < today).length;
-    const phaseSummary = (p.phases || []).map(ph => {
-      const pt = ph.tasks || [];
-      return `${ph.title} (${pt.filter(t => t.done).length}/${pt.length} done)`;
-    }).join("; ") || "no phases yet";
-    return `- "${p.name}"${p.deadline ? ` (deadline ${p.deadline})` : ""}: ${phaseSummary}`;
+/* Raw identity files, for the MCP server / export. */
+app.get("/api/tivi", requireAuth, async (req, res) => {
+  res.json({ identity: await loadTiviIdentity() });
+});
+
+/* ─── REMINDERS (set by TIVI or the user; the browser fires them) ─── */
+app.get("/api/reminders", requireAuth, async (req, res) => {
+  const db = await readDb();
+  res.json({ reminders: (db.reminders || {})[req.user.id] || [] });
+});
+app.post("/api/reminders", requireAuth, async (req, res) => {
+  const { text, at } = req.body || {};
+  const when = typeof at === "number" ? at : Date.parse(at);
+  if (!text || !text.trim()) return res.status(400).json({ error: "Reminder text is required." });
+  if (!when || Number.isNaN(when)) return res.status(400).json({ error: "Reminder time is invalid." });
+  const reminder = await withDb(async (db) => {
+    const r = { id: newId(), text: text.trim(), at: when, fired: false, createdAt: Date.now() };
+    db.reminders = db.reminders || {};
+    db.reminders[req.user.id] = db.reminders[req.user.id] || [];
+    db.reminders[req.user.id].push(r);
+    return r;
   });
-
-  const workLines = workItems.map(w => `- "${w.title}"${w.deadline ? ` (deadline ${w.deadline})` : ""} [${w.priority}] -- ${w.done ? "done" : "not done"}`);
-  totalTasks += workItems.length;
-  doneTasks += workItems.filter(w => w.done).length;
-  overdue += workItems.filter(w => !w.done && w.deadline && w.deadline < today).length;
-
-  const recentlyCompleted = [];
-  projects.forEach(p => (p.phases || []).forEach(ph => (ph.tasks || []).forEach(t => {
-    if (t.done && t.doneAt) recentlyCompleted.push({ title: t.title, at: t.doneAt });
-  })));
-  workItems.forEach(w => { if (w.done && w.completedAt) recentlyCompleted.push({ title: w.title, at: w.completedAt }); });
-  recentlyCompleted.sort((a, b) => b.at - a.at);
-  const recentLines = recentlyCompleted.slice(0, 10).map(r => `- ${r.title} (${new Date(r.at).toISOString().slice(0, 10)})`);
-
-  return [
-    `Today's date: ${today}`,
-    `Totals: ${projects.length} projects, ${workItems.length} work items, ${totalTasks} tasks total, ${doneTasks} done, ${totalTasks - doneTasks} remaining, ${overdue} overdue.`,
-    `Projects:`, projLines.length ? projLines.join("\n") : "(none)",
-    `Work items:`, workLines.length ? workLines.join("\n") : "(none)",
-    `Recently completed:`, recentLines.length ? recentLines.join("\n") : "(none)",
-  ].join("\n");
-}
-
-function buildSystemPrompt(userId, db) {
-  const context = buildContextSummary(userId, db);
-  const mem = (db.memory || {})[userId] || [];
-  const memoryBlock = mem.length ? mem.slice(-30).map(m => `- ${m.text}`).join("\n") : "(no saved memories yet)";
-
-  return `You are the built-in AI assistant inside TIMELINE, a personal project planner. You help the user review their progress, plan priorities, and manage their workflow. Answer naturally and concisely.
-
-CURRENT DATA SNAPSHOT:
-${context}
-
-WHAT YOU KNOW ABOUT THIS USER (long-term memory):
-${memoryBlock}
-
-PROPOSING CHANGES:
-If the user asks you to create or update something (a Work item, a Project, a task, marking something done), do NOT claim you already did it. Instead end your reply with exactly one fenced block like this, which the app turns into a preview the user must confirm before anything changes:
-\`\`\`action
-{"type":"create_work","title":"...","deadline":"YYYY-MM-DD or null","priority":"low|med|high"}
-\`\`\`
-Other action types: {"type":"create_project","name":"...","description":"...","deadline":"..."}, {"type":"create_task","project":"<project name>","title":"...","due":"...","priority":"..."}, {"type":"complete_task","project":"<project name>","task":"<task title>","done":true}, {"type":"complete_work","title":"<work title>","done":true}.
-Only include an action block when the user actually asked for a change, and never more than one per reply.
-
-REMEMBERING THINGS:
-If you learn a durable preference, routine, or goal worth remembering next time (not one-off chat content), end your reply with a fenced block like:
-\`\`\`memory
-{"text":"short memory to remember"}
-\`\`\`
-At most one per reply, and only for things genuinely worth remembering long-term.`;
-}
+  res.json({ reminder });
+});
+app.put("/api/reminders/:id", requireAuth, async (req, res) => {
+  const ok = await withDb(async (db) => {
+    const r = ((db.reminders || {})[req.user.id] || []).find(x => x.id === req.params.id);
+    if (!r) return false;
+    const patch = req.body || {};
+    for (const key of ["text", "at", "fired"]) if (key in patch) r[key] = patch[key];
+    return true;
+  });
+  if (!ok) return res.status(404).json({ error: "Reminder not found." });
+  res.json({ ok: true });
+});
+app.delete("/api/reminders/:id", requireAuth, async (req, res) => {
+  await withDb(async (db) => {
+    db.reminders = db.reminders || {};
+    db.reminders[req.user.id] = (db.reminders[req.user.id] || []).filter(x => x.id !== req.params.id);
+  });
+  res.json({ ok: true });
+});
 
 app.get("/api/ai/config", requireAuth, (req, res) => {
   const prefs = req.user.prefs || {};
@@ -430,7 +408,7 @@ app.post("/api/chat", requireAuth, async (req, res) => {
   const provider = PROVIDERS[providerName];
   if (!provider) return res.status(400).json({ error: `Unknown provider "${providerName}".` });
 
-  const systemPrompt = buildSystemPrompt(req.user.id, db);
+  const systemPrompt = await buildTiviSystemPrompt(req.user.id, db);
   const messages = [...(Array.isArray(history) ? history : []), { role: "user", content: message }].slice(-20);
 
   const result = await provider.chat({ ...providerCreds(providerName), model: prefs.aiModel, systemPrompt, messages });

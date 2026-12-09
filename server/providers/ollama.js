@@ -15,6 +15,9 @@ export async function chat({ model, systemPrompt, messages, baseUrl }) {
         model: useModel,
         messages: [{ role: "system", content: systemPrompt }, ...messages],
         stream: false,
+        // TIVI's identity files + data snapshot exceed Ollama's small default
+        // context window, which would silently cut off the start of the prompt.
+        options: { num_ctx: 16384 },
       }),
     });
   } catch (e) {

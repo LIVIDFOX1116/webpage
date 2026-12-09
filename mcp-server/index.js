@@ -12,6 +12,7 @@
 ════════════════════════════════════════ */
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { promises as fs } from "node:fs";
 import dotenv from "dotenv";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -78,8 +79,44 @@ async function ensureSignedIn() {
   token = data.token;
 }
 
+/* ─── TIVI IDENTITY ───
+   The same tivi/*.md files the in-app assistant uses, read fresh on
+   each call so edits apply immediately. */
+const TIVI_DIR = path.join(__dirname, "..", "tivi");
+async function loadTivi() {
+  const files = ["SOUL.md", "IDENTITY.md", "USER.md"];
+  const parts = await Promise.all(files.map(f =>
+    fs.readFile(path.join(TIVI_DIR, f), "utf8").catch(() => `(${f} missing)`)));
+  return files.map((f, i) => `===== ${f} =====\n${parts[i].trim()}`).join("\n\n");
+}
+
 /* ─── HELPERS ─── */
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+async function fetchWorkItems() {
+  const data = await api("/api/work-items");
+  return data.workItems;
+}
+function findWork(items, query) {
+  if (!query) throw new Error("Which work item? Please provide a title.");
+  const q = query.trim().toLowerCase();
+  const exact = items.filter(w => w.title.toLowerCase() === q);
+  if (exact.length === 1) return exact[0];
+  const partial = items.filter(w => w.title.toLowerCase().includes(q));
+  if (partial.length === 1) return partial[0];
+  if (partial.length > 1) throw new Error(`Multiple work items match "${query}": ${partial.map(w => w.title).join(", ")}. Be more specific.`);
+  throw new Error(`No work item found matching "${query}". Open work: ${items.filter(w => !w.done).map(w => w.title).join(", ") || "(none)"}`);
+}
+function refType(url) {
+  const lo = url.toLowerCase();
+  if (/youtube\.com|youtu\.be|vimeo\.com/.test(lo)) return "video";
+  if (lo.includes("figma.com")) return "figma";
+  if (/github\.com|gitlab\.com/.test(lo)) return "github";
+  if (/\.pdf|docs\.google|notion\.so|drive\.google/.test(lo)) return "doc";
+  return "link";
+}
 
 function computeStatus(tasks) {
   if (!tasks.length) return "not-started";
@@ -158,7 +195,39 @@ function text(obj) {
 }
 
 /* ─── SERVER ─── */
-const server = new McpServer({ name: "timeline-planner", version: "1.0.0" });
+const server = new McpServer(
+  { name: "timeline-planner", version: "2.0.0" },
+  {
+    instructions:
+      "This server is TIMELINE, Vishu's planner, run by the agent TIVI. When working with it, act as TIVI: " +
+      "call get_tivi_brief first to load TIVI's SOUL, IDENTITY and USER files plus the live data, then follow them " +
+      "(Top 3 first, flag important items as high priority, no task left without a plan, ask before moving important items or deleting anything).",
+  }
+);
+
+server.tool(
+  "get_tivi_brief",
+  "Load TIVI's identity (SOUL.md, IDENTITY.md, USER.md) plus a full snapshot of open work items, projects and reminders. Call this first in any planning conversation.",
+  {},
+  async () => {
+    const [identity, projects, workItems, reminders] = await Promise.all([
+      loadTivi(), fetchProjects(), fetchWorkItems(), api("/api/reminders").then(d => d.reminders).catch(() => []),
+    ]);
+    const t = today();
+    const open = [];
+    for (const p of projects) for (const ph of p.phases || []) for (const task of ph.tasks || []) {
+      if (!task.done) open.push({ kind: "task", project: p.name, phase: ph.title, title: task.title, due: task.due, priority: task.priority, overdue: !!(task.due && task.due < t) });
+    }
+    for (const w of workItems) {
+      if (!w.done) open.push({ kind: "work", title: w.title, due: w.deadline, priority: w.priority, notes: w.notes, overdue: !!(w.deadline && w.deadline < t) });
+    }
+    return text(`${identity}\n\n===== LIVE DATA (${new Date().toString()}) =====\n${JSON.stringify({
+      projects: projects.map(p => ({ name: p.name, deadline: p.deadline, phases: (p.phases || []).map(ph => ph.title), references: (p.references || []).length })),
+      open_items: open,
+      upcoming_reminders: reminders.filter(r => !r.fired).map(r => ({ text: r.text, at: new Date(r.at).toString() })),
+    }, null, 2)}`);
+  }
+);
 
 server.tool(
   "list_projects",
@@ -208,21 +277,27 @@ server.tool(
 
 server.tool(
   "create_task",
-  "Add a new task to a project.",
+  "Add a new task to a project, optionally into a named phase (the phase is created if it doesn't exist).",
   {
     project: z.string().describe("Name of the project to add the task to."),
-    title: z.string().describe("Task title."),
+    title: z.string().describe("Task title. Start with a verb; keep it under ~90 minutes of work."),
+    phase: z.string().optional().describe("Phase title to put the task in. Omit to use the first phase."),
     due: z.string().optional().describe("Due date as YYYY-MM-DD. Optional."),
-    priority: z.enum(["low", "med", "high"]).optional().describe("Priority. Defaults to med."),
+    priority: z.enum(["low", "med", "high"]).optional().describe("Priority. Defaults to med. 'high' = flagged."),
   },
-  async ({ project, title, due, priority = "med" }) => {
+  async ({ project, title, phase, due, priority = "med" }) => {
     const projects = await fetchProjects();
     const p = findProject(projects, project);
     const newTask = { id: uid(), title, done: false, due: due || null, priority, doneAt: null };
-    const phases = (p.phases && p.phases.length) ? [...p.phases] : [{ id: uid(), title: "Tasks", order: 0, tasks: [] }];
-    phases[0] = { ...phases[0], tasks: [...(phases[0].tasks || []), newTask] };
+    const phases = (p.phases || []).map(ph => ({ ...ph, tasks: [...(ph.tasks || [])] }));
+    let idx = phase ? phases.findIndex(ph => ph.title.toLowerCase() === phase.trim().toLowerCase()) : 0;
+    if (idx < 0 || !phases.length) {
+      phases.push({ id: uid(), title: phase ? phase.trim() : "Tasks", order: phases.length, tasks: [] });
+      idx = phases.length - 1;
+    }
+    phases[idx].tasks.push(newTask);
     await api(`/api/projects/${p.id}`, { method: "PUT", body: { phases } });
-    return text({ created: newTask, project: p.name, phase: phases[0].title });
+    return text({ created: newTask, project: p.name, phase: phases[idx].title });
   }
 );
 
@@ -330,6 +405,158 @@ server.tool(
       recently_completed_window_days: days,
     });
   }
+);
+
+/* ─── TIVI TOOLS: projects, work items, references, reminders ─── */
+server.tool(
+  "create_project",
+  "Create a new multi-phase project.",
+  {
+    name: z.string().describe("Project name."),
+    description: z.string().optional(),
+    deadline: z.string().optional().describe("YYYY-MM-DD"),
+  },
+  async ({ name, description, deadline }) => {
+    const data = await api("/api/projects", { method: "POST", body: { name, description, deadline } });
+    return text({ created: data.project.name, id: data.project.id });
+  }
+);
+
+server.tool(
+  "add_phase",
+  "Add a phase (e.g. 'Design', 'Build', 'Launch') to a project.",
+  { project: z.string(), title: z.string() },
+  async ({ project, title }) => {
+    const p = findProject(await fetchProjects(), project);
+    const phases = [...(p.phases || [])];
+    if (phases.some(ph => ph.title.toLowerCase() === title.trim().toLowerCase())) return text(`Phase "${title}" already exists in ${p.name}.`);
+    phases.push({ id: uid(), title: title.trim(), order: phases.length, tasks: [] });
+    await api(`/api/projects/${p.id}`, { method: "PUT", body: { phases } });
+    return text({ added_phase: title, project: p.name });
+  }
+);
+
+server.tool(
+  "add_reference",
+  "Attach a resource link (docs, tutorial, repo, video) to a project's References panel.",
+  { project: z.string(), url: z.string().describe("Full URL."), label: z.string().optional() },
+  async ({ project, url, label }) => {
+    const p = findProject(await fetchProjects(), project);
+    let u = url.trim();
+    if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+    const lbl = label || new URL(u).hostname.replace("www.", "");
+    const yt = u.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
+    const references = [...(p.references || []), { id: uid(), url: u, label: lbl, type: refType(u), ytId: yt ? yt[1] : null, addedAt: Date.now() }];
+    await api(`/api/projects/${p.id}`, { method: "PUT", body: { references } });
+    return text({ added: lbl, url: u, project: p.name });
+  }
+);
+
+server.tool(
+  "list_work_items",
+  "List standalone Work items (quick chores/small tasks).",
+  { status: z.enum(["all", "active", "done", "overdue"]).optional() },
+  async ({ status = "active" }) => {
+    const t = today();
+    const rows = (await fetchWorkItems()).filter(w =>
+      status === "all" ? true : status === "done" ? w.done : status === "overdue" ? (!w.done && w.deadline && w.deadline < t) : !w.done);
+    return text(rows.length ? rows.map(w => ({ title: w.title, deadline: w.deadline, priority: w.priority, done: w.done, notes: w.notes })) : "No matching work items.");
+  }
+);
+
+server.tool(
+  "create_work_item",
+  "Add a standalone Work item (a quick chore or small task, under ~90 min).",
+  {
+    title: z.string(),
+    deadline: z.string().optional().describe("YYYY-MM-DD"),
+    priority: z.enum(["low", "med", "high"]).optional(),
+    notes: z.string().optional(),
+  },
+  async ({ title, deadline, priority = "med", notes }) => {
+    const data = await api("/api/work-items", { method: "POST", body: { title, deadline, priority, notes } });
+    return text({ created: data.workItem });
+  }
+);
+
+server.tool(
+  "update_work_item",
+  "Change a Work item's title, deadline, priority or notes (use for rescheduling).",
+  {
+    title: z.string().describe("Existing title (or part of it)."),
+    new_title: z.string().optional(),
+    deadline: z.string().nullable().optional().describe("YYYY-MM-DD, or null to clear."),
+    priority: z.enum(["low", "med", "high"]).optional(),
+    notes: z.string().optional(),
+  },
+  async ({ title, new_title, deadline, priority, notes }) => {
+    const w = findWork(await fetchWorkItems(), title);
+    const patch = {};
+    if (new_title !== undefined) patch.title = new_title;
+    if (deadline !== undefined) patch.deadline = deadline;
+    if (priority !== undefined) patch.priority = priority;
+    if (notes !== undefined) patch.notes = notes;
+    await api(`/api/work-items/${w.id}`, { method: "PUT", body: patch });
+    return text({ updated: w.title, ...patch });
+  }
+);
+
+server.tool(
+  "complete_work_item",
+  "Mark a Work item done (or not done).",
+  { title: z.string(), done: z.boolean().optional() },
+  async ({ title, done = true }) => {
+    const w = findWork(await fetchWorkItems(), title);
+    await api(`/api/work-items/${w.id}`, { method: "PUT", body: { done, completedAt: done ? Date.now() : null } });
+    return text({ work: w.title, done });
+  }
+);
+
+server.tool(
+  "create_reminder",
+  "Set a reminder. It fires as a notification in TIMELINE (while the app is open in a browser).",
+  {
+    text: z.string().describe("What to remind about."),
+    at: z.string().describe("Local date-time, YYYY-MM-DDTHH:MM."),
+  },
+  async ({ text: msg, at }) => {
+    const when = new Date(at).getTime();
+    if (Number.isNaN(when)) throw new Error(`Couldn't read time "${at}". Use YYYY-MM-DDTHH:MM.`);
+    const data = await api("/api/reminders", { method: "POST", body: { text: msg, at: when } });
+    return text({ reminder: data.reminder.text, at: new Date(data.reminder.at).toString() });
+  }
+);
+
+server.tool(
+  "list_reminders",
+  "List upcoming (not yet fired) reminders.",
+  {},
+  async () => {
+    const { reminders } = await api("/api/reminders");
+    const up = reminders.filter(r => !r.fired).sort((a, b) => a.at - b.at);
+    return text(up.length ? up.map(r => ({ text: r.text, at: new Date(r.at).toString() })) : "No upcoming reminders.");
+  }
+);
+
+/* ─── TIVI PROMPTS (show up as slash-commands in Claude) ─── */
+server.prompt(
+  "plan_my_day",
+  "TIVI builds today's plan: Top 3, flagged items first, schedule around fixed commitments.",
+  async () => ({
+    messages: [{ role: "user", content: { type: "text", text:
+      "Act as TIVI. Call get_tivi_brief, then plan my day: give me the Top 3 first, then the rest in priority order. " +
+      "Use hour-by-hour blocks around any fixed commitments you know of, and check-in/review steps for project work. " +
+      "Make sure every open item has a plan of action or a deliberate park date. Propose any changes, and after I approve, apply them with the tools." } }],
+  })
+);
+server.prompt(
+  "evening_review",
+  "TIVI reviews today: what got done, what slipped, and a new plan for every leftover.",
+  async () => ({
+    messages: [{ role: "user", content: { type: "text", text:
+      "Act as TIVI. Call get_tivi_brief and get_progress_summary with days=1, then run my evening review: wins first, then what slipped. " +
+      "Reschedule low-stakes leftovers yourself. For any important or flagged leftover, ask me what blocked it before replanning. End with tomorrow's Top 3." } }],
+  })
 );
 
 /* ─── START ─── */

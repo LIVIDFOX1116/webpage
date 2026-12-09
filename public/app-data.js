@@ -153,6 +153,20 @@ async function clearAllMemory() {
   return ok;
 }
 
+/* ─── REMINDERS (set by TIVI or you; fired by the open browser tab) ─── */
+async function listReminders() {
+  const { ok, data } = await api("/api/reminders");
+  return ok ? data.reminders : [];
+}
+async function createReminder(text, at) {
+  const { ok, data } = await api("/api/reminders", { method: "POST", body: { text, at } });
+  return ok ? data.reminder : null;
+}
+async function markReminderFired(id) {
+  const { ok } = await api(`/api/reminders/${id}`, { method: "PUT", body: { fired: true } });
+  return ok;
+}
+
 /* ─── NOTES ─── */
 async function listNotes() {
   const { ok, data } = await api("/api/notes");

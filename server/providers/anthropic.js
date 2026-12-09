@@ -16,7 +16,7 @@ export async function chat({ model, systemPrompt, messages, apiKey }) {
       },
       body: JSON.stringify({
         model: model || "claude-sonnet-5",
-        max_tokens: 1024,
+        max_tokens: 4096, // TIVI day plans carry an actions block; 1024 truncated them
         system: systemPrompt,
         messages,
       }),

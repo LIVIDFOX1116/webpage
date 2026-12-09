@@ -93,6 +93,46 @@ it. **Export context pack** (same screen) generates a Markdown summary of
 your workflow, progress, and memory, to paste into Claude.ai or ChatGPT's web
 UI if you want to continue a conversation there instead.
 
+## TIVI — the agent that runs TIMELINE
+
+The built-in assistant is **TIVI**. Its personality, job and knowledge of you
+come from three plain Markdown files in **`tivi/`**:
+
+| File | What it defines |
+|---|---|
+| `tivi/SOUL.md` | How TIVI behaves: personality, values, tone, prioritisation and slippage rules |
+| `tivi/IDENTITY.md` | Who TIVI is: mission, definition of done, what it does, what it may do alone vs. ask first |
+| `tivi/USER.md` | Who you are: role, goals, weekly rhythm, how you get things done, hard rules |
+
+They're read fresh on every message (`server/tivi.js`), so **edit them any
+time with no restart**. The same files feed the in-app chat *and* the MCP
+server, so TIVI behaves the same in TIMELINE and in Claude.
+
+**What TIVI can propose in-app** (one Confirm for a whole plan, with
+per-item checkboxes): create/update/complete Work items, create projects,
+add phases, add tasks into a named phase, update/reschedule tasks, attach
+references, add notes, and set **reminders**. TIVI can't delete anything.
+
+**Reminders** are stored in `db.json` and fire as a toast + system
+notification while TIMELINE is open in a browser tab (checked every 30s).
+
+**Try:** "plan my day", "break down <project> into phases", "what's slipping?",
+"remind me at 6pm to submit the lab", "add resources for learning CUDA to <project>".
+
+### Running TIVI on your own GPU (recommended)
+
+On a machine with a strong NVIDIA GPU (e.g. RTX 5080, 16 GB VRAM), run TIVI
+fully locally with Ollama: free, private and fast. Ollama uses the GPU
+automatically. TIVI's prompt is long (identity files + your data), so the
+Ollama provider requests a 16k context window, and a capable model matters:
+
+```
+ollama pull qwen3:14b
+```
+
+Then Settings → AI → provider **Ollama**, model `qwen3:14b` → Test Connection.
+(`llama3.2` also works but is noticeably weaker at following TIVI's rules.)
+
 ## Where the data lives
 
 Everything lives in a single local file: **`server/data/db.json`** (created
@@ -107,8 +147,8 @@ you should hand-edit while the server is running).
   tables, to keep things simple for a personal tool
 - **`workItems`** — one array per user; standalone Work items
 - **`notes`** — one array per user
-- **`memory`** — one array per user; what the AI assistant has remembered
-  about you
+- **`memory`** — one array per user; what TIVI has remembered about you
+- **`reminders`** — one array per user; reminders set by TIVI
 - **`sessions`** — active login tokens
 
 API keys for Claude/ChatGPT are **not** in `db.json` — they live only in your
@@ -128,11 +168,8 @@ of just your projects/notes).
   security boundary — appropriate for a personal tool on your own machine, not
   for exposing this server to the open internet as-is.
 - The AI assistant proposes changes as a simple text protocol the model
-  follows (not each provider's native tool-calling API), so it only covers a
-  fixed set of actions (create Work, create Project, add a task, mark a task
-  or Work item done) — it can't yet add a phase to an existing project, for
-  example. It also can't name project/task names it hasn't seen in its own
-  context, so proposed changes referencing something ambiguous or
-  misremembered may fail to match and need rephrasing.
-- The MCP server's 7 tools (for Claude Code/Desktop) only cover
-  Projects/phases/tasks, not standalone Work items yet.
+  follows (not each provider's native tool-calling API), so it covers a
+  fixed set of actions (see [TIVI](#tivi--the-agent-that-runs-timeline)).
+  Proposed changes referencing a misremembered project/task name may fail to
+  match and need rephrasing.
+- Reminders only fire while TIMELINE is open in a browser tab.

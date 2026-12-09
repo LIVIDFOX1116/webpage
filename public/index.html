@@ -808,8 +808,8 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
       <a class="nav-item" href="javascript:void(0)" data-tip="Notes" data-tab="notes" onclick="switchPageTab('notes')">
         <span class="ni material-icons-outlined">description</span><span class="nl">Notes</span>
       </a>
-      <button class="nav-item" id="aiNavItem" data-tip="AI Assistant" onclick="toggleAiPanel()">
-        <span class="ni material-icons-outlined">smart_toy</span><span class="nl">AI Assistant</span>
+      <button class="nav-item" id="aiNavItem" data-tip="TIVI" onclick="toggleAiPanel()">
+        <span class="ni material-icons-outlined">smart_toy</span><span class="nl">TIVI</span>
       </button>
       <div class="nav-sep"></div>
       <button class="nav-item" data-tip="New Project" onclick="openNewProjectModal()">
@@ -989,17 +989,17 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
       <button class="ai-toggle-btn" id="aiToggleBtn" title="Toggle AI panel" aria-label="Toggle AI panel" onclick="toggleAiPanel()">
         <span class="material-icons-outlined">smart_toy</span>
       </button>
-      <div class="ai-panel-title">AI Assistant</div>
+      <div class="ai-panel-title">TIVI</div>
       <button class="ai-toggle-btn ai-mobile-close" onclick="closeAiSheet()" aria-label="Close AI panel" title="Close">
         <span class="material-icons-outlined">close</span>
       </button>
     </div>
     <div class="ai-panel-body">
       <div class="ai-messages" id="aiPanelMessages">
-        <div class="ai-msg assistant">👋 Hi! I'm the AI assistant panel shell — reading your data, suggesting plans, and remembering your preferences all arrive in Phase 5. For now this is just the shell.</div>
+        <div class="ai-msg assistant">Hey Vishu, I'm TIVI 👋 Try "plan my day", "break down my project" or "what's slipping?"</div>
       </div>
       <div class="ai-input-row">
-        <input type="text" id="aiPanelInput" placeholder="Ask about your progress…" onkeydown="if(event.key==='Enter')sendAiPanelChat()" />
+        <input type="text" id="aiPanelInput" placeholder="Ask TIVI to plan, break down, reschedule…" onkeydown="if(event.key==='Enter')sendAiPanelChat()" />
         <button onclick="sendAiPanelChat()" aria-label="Send"><span class="material-icons-outlined">send</span></button>
       </div>
     </div>
@@ -1011,10 +1011,10 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
     <div class="fab-radial">
       <div class="fab-chat">
         <div class="fab-chat-messages" id="fabChatMessages">
-          <div class="ai-msg assistant">Quick question? (Phase 5 makes me real.)</div>
+          <div class="ai-msg assistant">Quick one for TIVI?</div>
         </div>
         <div class="fab-chat-row">
-          <input type="text" id="fabChatInput" placeholder="Ask AI…" onkeydown="if(event.key==='Enter')sendFabChat()" />
+          <input type="text" id="fabChatInput" placeholder="Ask TIVI…" onkeydown="if(event.key==='Enter')sendFabChat()" />
           <button onclick="sendFabChat()" aria-label="Send"><span class="material-icons-outlined">send</span></button>
         </div>
         <div class="fab-chat-open-full" onclick="openFullAiFromFab()">Open full chat ↗</div>
@@ -1281,7 +1281,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
         </div>
       </div>
       <div class="settings-section">
-        <h4>What the AI knows about me</h4>
+        <h4>What TIVI knows about me</h4>
         <div id="memoryList" style="display:grid;gap:7px;margin-bottom:10px;max-height:220px;overflow-y:auto;"></div>
         <button class="btn danger" onclick="clearAllMemoryConfirm()">🗑 Clear all memory</button>
       </div>
@@ -2256,87 +2256,187 @@ function aiFindTaskLocation(project,query){
   return null;
 }
 
-/* ─── parse ```action / ```memory fenced blocks out of a reply ─── */
+/* ─── parse TIVI's fenced blocks out of a reply:
+   ```actions [ ... ]```  (a whole plan), the legacy single ```action {..}```,
+   and ```memory {..}```. Returns actions as an array. ─── */
 function parseAiReply(raw){
-  let text=raw||"", action=null, memory=null;
-  const actionMatch=text.match(/```action\s*([\s\S]*?)```/);
-  if(actionMatch){ try{ action=JSON.parse(actionMatch[1].trim()); }catch(e){} text=text.replace(actionMatch[0],"").trim(); }
-  const memMatch=text.match(/```memory\s*([\s\S]*?)```/);
-  if(memMatch){ try{ memory=JSON.parse(memMatch[1].trim()); }catch(e){} text=text.replace(memMatch[0],"").trim(); }
-  return {text,action,memory};
+  let text=raw||"", actions=[], memory=null;
+  const take=(re)=>{ const m=text.match(re); if(!m) return null; text=text.replace(m[0],"").trim(); try{ return JSON.parse(m[1].trim()); }catch(e){ return null; } };
+  const many=take(/```actions\s*([\s\S]*?)```/);
+  if(Array.isArray(many)) actions=many; else if(many&&many.type) actions=[many];
+  const one=take(/```action\s*([\s\S]*?)```/);
+  if(one&&one.type) actions.push(one);
+  memory=take(/```memory\s*([\s\S]*?)```/);
+  return {text,actions:actions.filter(a=>a&&a.type),memory};
 }
 
-/* ─── apply a confirmed action using the same mutation functions
-   the rest of the app already uses ─── */
+function aiFindWork(query){
+  const q=(query||"").trim().toLowerCase(); if(!q) return null;
+  return _workItems.find(x=>x.title.toLowerCase()===q) || _workItems.find(x=>x.title.toLowerCase().includes(q)) || null;
+}
+function aiFindOrCreatePhase(p,title){
+  if(!Array.isArray(p.phases)) p.phases=[];
+  const t=(title||"").trim();
+  if(!t){ if(!p.phases.length) p.phases.push({id:uid(),title:"Tasks",order:0,tasks:[]}); return p.phases[0]; }
+  let ph=p.phases.find(x=>x.title.toLowerCase()===t.toLowerCase());
+  if(!ph){ ph={id:uid(),title:t,order:p.phases.length,tasks:[]}; p.phases.push(ph); }
+  ph.tasks=ph.tasks||[];
+  return ph;
+}
+function aiRefType(url){
+  const lo=url.toLowerCase();
+  if(lo.includes("youtube.com")||lo.includes("youtu.be")||lo.includes("vimeo.com")) return "video";
+  if(lo.includes("figma.com")) return "figma";
+  if(lo.includes("github.com")||lo.includes("gitlab.com")) return "github";
+  if(lo.includes(".pdf")||lo.includes("docs.google")||lo.includes("notion.so")||lo.includes("drive.google")) return "doc";
+  return "link";
+}
+function aiYtId(url){ const m=url.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/); return m?m[1]:null; }
+
+/* ─── apply one confirmed action using the same mutation functions
+   the rest of the app already uses. Returns true/false. ─── */
 async function executeAiAction(action){
   try{
-    if(action.type==="create_work"){
-      const created=await createWorkItem({title:action.title,notes:action.notes||"",deadline:action.deadline||null,priority:action.priority||"med"});
-      if(created){ _workItems.unshift(created); refresh(); }
-      return !!created;
+    switch(action.type){
+      case "create_work":{
+        const created=await createWorkItem({title:action.title,notes:action.notes||"",deadline:action.deadline||null,priority:action.priority||"med"});
+        if(created) _workItems.unshift(created);
+        return !!created;
+      }
+      case "update_work":{
+        const w=aiFindWork(action.title); if(!w) return false;
+        const patch={};
+        if(action.new_title) patch.title=action.new_title;
+        if("deadline" in action) patch.deadline=action.deadline||null;
+        if(action.priority) patch.priority=action.priority;
+        if("notes" in action) patch.notes=action.notes||"";
+        const ok=await updateWorkItem(w.id,patch); if(ok) Object.assign(w,patch);
+        return ok;
+      }
+      case "complete_work":{
+        const w=aiFindWork(action.title); if(!w) return false;
+        const done=action.done!==false;
+        const ok=await updateWorkItem(w.id,{done,completedAt:done?Date.now():null});
+        if(ok){ w.done=done; w.completedAt=done?Date.now():null; }
+        return ok;
+      }
+      case "create_project":{
+        const created=await createProject({name:action.name,description:action.description||"",deadline:action.deadline||null});
+        if(created) _projects.unshift(created);
+        return !!created;
+      }
+      case "add_phase":{
+        const p=aiFindProject(action.project); if(!p) return false;
+        aiFindOrCreatePhase(p,action.title);
+        return await updateProject(p.id,{phases:p.phases});
+      }
+      case "create_task":{
+        const p=aiFindProject(action.project); if(!p) return false;
+        const ph=aiFindOrCreatePhase(p,action.phase);
+        ph.tasks.push({id:uid(),title:action.title,done:false,due:action.due||null,priority:action.priority||"med",doneAt:null});
+        return await updateProject(p.id,{phases:p.phases});
+      }
+      case "update_task":{
+        const p=aiFindProject(action.project); if(!p) return false;
+        const loc=aiFindTaskLocation(p,action.task); if(!loc) return false;
+        const t=p.phases[loc.pi].tasks[loc.ti];
+        if(action.new_title) t.title=action.new_title;
+        if("due" in action) t.due=action.due||null;
+        if(action.priority) t.priority=action.priority;
+        return await updateProject(p.id,{phases:p.phases});
+      }
+      case "complete_task":{
+        const p=aiFindProject(action.project); if(!p) return false;
+        const loc=aiFindTaskLocation(p,action.task); if(!loc) return false;
+        const t=p.phases[loc.pi].tasks[loc.ti];
+        const done=action.done!==false;
+        t.done=done; t.doneAt=done?Date.now():null;
+        return await updateProject(p.id,{phases:p.phases});
+      }
+      case "add_reference":{
+        const p=aiFindProject(action.project); if(!p) return false;
+        let url=(action.url||"").trim(); if(!url) return false;
+        if(!/^https?:\/\//i.test(url)) url="https://"+url;
+        try{ new URL(url); }catch{ return false; }
+        if(!Array.isArray(p.references)) p.references=[];
+        const label=action.label||(()=>{ try{ return new URL(url).hostname.replace("www.",""); }catch{ return url; } })();
+        p.references.push({id:uid(),url,label,type:aiRefType(url),ytId:aiYtId(url),addedAt:Date.now()});
+        return await updateProject(p.id,{references:p.references});
+      }
+      case "create_note":{
+        const n=await createNote(action.text||""); if(n) _notes.unshift(n);
+        return !!n;
+      }
+      case "create_reminder":{
+        const at=Date.parse(action.at); if(!at) return false;
+        requestReminderPermission();
+        const r=await createReminder(action.text,at);
+        return !!r;
+      }
     }
-    if(action.type==="create_project"){
-      const created=await createProject({name:action.name,description:action.description||"",deadline:action.deadline||null});
-      if(created){ _projects.unshift(created); refresh(); }
-      return !!created;
-    }
-    if(action.type==="create_task"){
-      const p=aiFindProject(action.project); if(!p) return false;
-      if(!Array.isArray(p.phases)) p.phases=[];
-      if(!p.phases.length) p.phases.push({id:uid(),title:"Tasks",order:0,tasks:[]});
-      p.phases[0].tasks=p.phases[0].tasks||[];
-      p.phases[0].tasks.push({id:uid(),title:action.title,done:false,due:action.due||null,priority:action.priority||"med",doneAt:null});
-      const ok=await updateProject(p.id,{phases:p.phases}); if(ok) refresh();
-      return ok;
-    }
-    if(action.type==="complete_task"){
-      const p=aiFindProject(action.project); if(!p) return false;
-      const loc=aiFindTaskLocation(p,action.task); if(!loc) return false;
-      const t=p.phases[loc.pi].tasks[loc.ti];
-      const done=action.done!==false;
-      t.done=done; t.doneAt=done?Date.now():null;
-      const ok=await updateProject(p.id,{phases:p.phases}); if(ok) refresh();
-      return ok;
-    }
-    if(action.type==="complete_work"){
-      const q=(action.title||"").trim().toLowerCase();
-      const w=_workItems.find(x=>x.title.toLowerCase().includes(q)); if(!w) return false;
-      const done=action.done!==false;
-      w.done=done; w.completedAt=done?Date.now():null;
-      const ok=await updateWorkItem(w.id,{done:w.done,completedAt:w.completedAt}); if(ok) refresh();
-      return ok;
-    }
-  }catch(e){ console.error("AI action failed:",e); return false; }
+  }catch(e){ console.error("TIVI action failed:",e); return false; }
   return false;
 }
-function describeAiAction(action){
+function describeAiAction(a){
+  const pri=a.priority==="high"?"🚩 ":"";
   const map={
-    create_work:()=>`Add work item "${action.title}"${action.deadline?` (due ${action.deadline})`:""}`,
-    create_project:()=>`Create project "${action.name}"`,
-    create_task:()=>`Add task "${action.title}" to "${action.project}"`,
-    complete_task:()=>`Mark "${action.task}" in "${action.project}" as ${action.done===false?"not done":"done"}`,
-    complete_work:()=>`Mark "${action.title}" as ${action.done===false?"not done":"done"}`,
+    create_work:()=>`${pri}Add work "${a.title}"${a.deadline?` · due ${a.deadline}`:""}`,
+    update_work:()=>`Update work "${a.title}"${a.new_title?` → "${a.new_title}"`:""}${"deadline" in a?` · due ${a.deadline||"none"}`:""}${a.priority?` · ${a.priority}`:""}`,
+    complete_work:()=>`Mark "${a.title}" ${a.done===false?"not done":"done"}`,
+    create_project:()=>`Create project "${a.name}"${a.deadline?` · deadline ${a.deadline}`:""}`,
+    add_phase:()=>`Add phase "${a.title}" to "${a.project}"`,
+    create_task:()=>`${pri}Add task "${a.title}" → ${a.project}${a.phase?` / ${a.phase}`:""}${a.due?` · due ${a.due}`:""}`,
+    update_task:()=>`Update "${a.task}" in ${a.project}${a.new_title?` → "${a.new_title}"`:""}${"due" in a?` · due ${a.due||"none"}`:""}${a.priority?` · ${a.priority}`:""}`,
+    complete_task:()=>`Mark "${a.task}" in ${a.project} ${a.done===false?"not done":"done"}`,
+    add_reference:()=>`Add reference ${a.label?`"${a.label}" `:""}to ${a.project}`,
+    create_note:()=>`Add note "${(a.text||"").slice(0,60)}"`,
+    create_reminder:()=>`⏰ Remind at ${(a.at||"").replace("T"," ")}: ${a.text}`,
   };
-  return (map[action.type]||(()=>`Apply action: ${action.type}`))();
+  return (map[a.type]||(()=>`Apply action: ${a.type}`))();
 }
-function renderAiActionPreview(containerId,action){
+/* Preview for a whole plan: each change has a checkbox, one Confirm
+   applies the ticked ones in order, then a single refresh. */
+function renderAiActionPreview(containerId,actions){
   const c=document.getElementById(containerId);
   const el=document.createElement("div");
   el.className="ai-msg assistant";
-  el.innerHTML=`<div style="margin-bottom:8px;">🔧 <strong>Proposed:</strong> ${esc(describeAiAction(action))}</div>
+  const rows=actions.map((a,i)=>`<label style="display:flex;gap:7px;align-items:flex-start;margin:4px 0;cursor:pointer;">
+      <input type="checkbox" data-i="${i}" checked style="margin-top:3px;"><span>${esc(describeAiAction(a))}</span></label>`).join("");
+  el.innerHTML=`<div style="margin-bottom:6px;">🔧 <strong>TIVI proposes ${actions.length} change${actions.length>1?"s":""}:</strong></div>
+    <div style="font-size:12.5px;margin-bottom:9px;">${rows}</div>
     <div style="display:flex;gap:7px;">
-      <button class="btn primary" data-act="confirm" style="padding:6px 12px;font-size:12px;">Confirm</button>
+      <button class="btn primary" data-act="confirm" style="padding:6px 12px;font-size:12px;">${actions.length>1?"Confirm selected":"Confirm"}</button>
       <button class="btn" data-act="cancel" style="padding:6px 12px;font-size:12px;">Cancel</button>
     </div>`;
   el.querySelector('[data-act="confirm"]').addEventListener("click", async ()=>{
-    el.innerHTML=`<div>⏳ Applying…</div>`;
-    const ok=await executeAiAction(action);
-    el.innerHTML=ok?`<div>✅ Done.</div>`:`<div>⚠ Couldn't apply that — the project/task name may not have matched exactly. Try asking again with the exact name.</div>`;
+    const chosen=[...el.querySelectorAll("input[data-i]")].filter(x=>x.checked).map(x=>actions[+x.dataset.i]);
+    el.innerHTML=`<div>⏳ Applying ${chosen.length}…</div>`;
+    const failed=[];
+    for(const a of chosen){ if(!(await executeAiAction(a))) failed.push(a); }
+    refresh();
+    el.innerHTML=!failed.length?`<div>✅ Done (${chosen.length} applied).</div>`
+      :`<div>⚠ ${chosen.length-failed.length}/${chosen.length} applied. Couldn't apply:<br>${failed.map(a=>"• "+esc(describeAiAction(a))).join("<br>")}<br><span style="opacity:.7;">A project/task name probably didn't match. Ask TIVI again with the exact name.</span></div>`;
   });
   el.querySelector('[data-act="cancel"]').addEventListener("click", ()=>{ el.innerHTML=`<div style="opacity:.6;">Cancelled.</div>`; });
   c.appendChild(el);
   c.scrollTop=c.scrollHeight;
 }
+
+/* ─── REMINDERS: checked every 30s while TIMELINE is open; fires a
+   toast + (if allowed) a system notification, then marks it fired. ─── */
+function requestReminderPermission(){
+  try{ if("Notification" in window && Notification.permission==="default") Notification.requestPermission(); }catch(e){}
+}
+async function checkReminders(){
+  const due=(await listReminders()).filter(r=>!r.fired && r.at<=Date.now());
+  for(const r of due){
+    toast(`⏰ TIVI: ${r.text}`,"info");
+    appendAiMsg("aiPanelMessages",`⏰ Reminder: ${r.text}`,false);
+    try{ if("Notification" in window && Notification.permission==="granted") new Notification("TIVI reminder",{body:r.text,icon:"icons/icon-192.png"}); }catch(e){}
+    await markReminderFired(r.id);
+  }
+}
+function startReminderLoop(){ checkReminders(); setInterval(checkReminders,30000); }
 
 /* Compact loading-ring shown only once a reply takes >400ms --
    never flashes for a fast reply ("never block longer than needed"). */
@@ -2369,7 +2469,7 @@ async function sendAiMessage(containerId,historyArr,input){
   if(historyArr.length>20) historyArr.splice(0,historyArr.length-20);
   const parsed=parseAiReply(text);
   if(parsed.text) appendAiMsg(containerId,parsed.text,false);
-  if(parsed.action) renderAiActionPreview(containerId,parsed.action);
+  if(parsed.actions.length) renderAiActionPreview(containerId,parsed.actions);
   if(parsed.memory && parsed.memory.text){
     createMemory(parsed.memory.text).then(created=>{ if(created) toast(`🧠 Remembered: ${parsed.memory.text}`,"info"); });
   }
@@ -2397,7 +2497,7 @@ async function renderMemoryList(){
   const list=document.getElementById("memoryList");
   const mem=await listMemory();
   if(!mem.length){
-    list.innerHTML=`<div style="opacity:.5;font-size:13px;">Nothing remembered yet. The assistant adds to this as you chat with it.</div>`;
+    list.innerHTML=`<div style="opacity:.5;font-size:13px;">Nothing remembered yet. TIVI adds to this as you chat with it.</div>`;
     return;
   }
   list.innerHTML=mem.slice().reverse().map(m=>`
@@ -2435,7 +2535,7 @@ async function exportContextPack(){
   });
   lines.push(`## Work items`);
   workItems.forEach(w=>lines.push(`- [${w.done?"x":" "}] ${w.title}${w.deadline?` (due ${w.deadline})`:""} [${w.priority}]`));
-  lines.push("",`## What the AI knows about me`);
+  lines.push("",`## What TIVI knows about me`);
   mem.forEach(m=>lines.push(`- ${m.text}`));
   const blob=new Blob([lines.join("\n")],{type:"text/markdown"});
   const a=document.createElement("a");
@@ -2525,6 +2625,7 @@ window.addEventListener("DOMContentLoaded", async ()=>{
   refresh();
   switchPageTab(tabFromHash(), {pushHash:false});
   offerLegacyImport();
+  startReminderLoop();
   hideLoadingScreen();
 });
 </script>
