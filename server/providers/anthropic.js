@@ -1,38 +1,71 @@
 /* ════════════════════════════════════════
-   ANTHROPIC (CLAUDE) PROVIDER -- your own API key.
-   Unified interface: chat({ model, systemPrompt, messages, apiKey })
+   ANTHROPIC (CLAUDE) PROVIDER -- the user's own API key, official SDK.
+   Unified interface: chat({ model, systemPrompt, systemParts, messages, apiKey })
    -> { text } or { error }
+
+   - Default model: claude-opus-5-5 (the user can pick another in Settings).
+   - TIVI's stable prompt (identity files + rules) is sent as a cached
+     system block; the live data/memory block follows it uncached, so
+     repeat messages only pay full price for the small live part.
+   - Server-side refusal fallbacks ("default") are on, so a rare policy
+     decline is retried on a fallback model inside the same call.
 ════════════════════════════════════════ */
-export async function chat({ model, systemPrompt, messages, apiKey }) {
-  if (!apiKey) return { error: "No ANTHROPIC_API_KEY set. Add one to your .env (copy .env.example) and restart the server." };
-  let res;
+import Anthropic from "@anthropic-ai/sdk";
+
+export const DEFAULT_MODEL = "claude-opus-5-5";
+
+function friendlyError(e) {
+  if (e instanceof Anthropic.AuthenticationError) return "Your Claude API key was rejected. Re-link it in Settings → AI.";
+  if (e instanceof Anthropic.PermissionDeniedError) return "This API key doesn't have access to that model. Pick another model in Settings → AI.";
+  if (e instanceof Anthropic.NotFoundError) return "That Claude model wasn't found. Check the model name in Settings → AI.";
+  if (e instanceof Anthropic.RateLimitError) return "Claude is rate-limiting this key right now. Try again in a minute.";
+  if (e instanceof Anthropic.BadRequestError) return `Claude rejected the request: ${e.message}`;
+  if (e instanceof Anthropic.APIConnectionError) return "Couldn't reach the Claude API. Check your internet connection.";
+  if (e instanceof Anthropic.APIError) return `Claude API error (${e.status}). Try again shortly.`;
+  return "Something went wrong talking to Claude.";
+}
+
+export async function chat({ model, systemPrompt, systemParts, messages, apiKey }) {
+  if (!apiKey) return { error: "TIVI isn't linked to Claude yet. Add your Anthropic API key in Settings → AI." };
+  const client = new Anthropic({ apiKey });
+
+  const system = systemParts
+    ? [
+        { type: "text", text: systemParts.stable, cache_control: { type: "ephemeral" } },
+        { type: "text", text: systemParts.live },
+      ]
+    : systemPrompt;
+
   try {
-    res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: model || "claude-sonnet-5",
-        max_tokens: 4096, // TIVI day plans carry an actions block; 1024 truncated them
-        system: systemPrompt,
-        messages,
-      }),
+    const stream = client.beta.messages.stream({
+      model: model || DEFAULT_MODEL,
+      max_tokens: 16000,
+      output_config: { effort: "medium" },
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system,
+      messages,
     });
+    const response = await stream.finalMessage();
+
+    if (response.stop_reason === "refusal") {
+      return { error: "Claude declined to answer that one. Try rephrasing your request." };
+    }
+    const text = response.content.filter(b => b.type === "text").map(b => b.text).join("");
+    if (!text.trim()) return { error: "Claude returned an empty reply. Try again." };
+    return { text };
   } catch (e) {
-    return { error: "Couldn't reach the Anthropic API. Check your internet connection." };
+    return { error: friendlyError(e) };
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return { error: data.error?.message || `Anthropic request failed (${res.status}).` };
-  const text = (data.content || []).map(b => b.text || "").join("");
-  return { text };
 }
 
 export async function testConnection({ apiKey, model }) {
-  if (!apiKey) return { ok: false, error: "No ANTHROPIC_API_KEY set in your .env." };
-  const result = await chat({ model, systemPrompt: "Reply with exactly: ok", messages: [{ role: "user", content: "ping" }], apiKey });
-  if (result.error) return { ok: false, error: result.error };
-  return { ok: true };
+  if (!apiKey) return { ok: false, error: "No Claude API key linked yet." };
+  try {
+    const client = new Anthropic({ apiKey });
+    await client.models.retrieve(model || DEFAULT_MODEL);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
 }

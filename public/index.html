@@ -594,6 +594,7 @@ select.modal-input option { background: var(--bg-base); }
 .stab.on { background: rgba(80,150,255,.35); border-color: rgba(80,150,255,.5); }
 .stab-content { display: none; }
 .stab-content.on { display: block; }
+#aiKeyHelp a, #aiKeyStatus a { color: #8ab4ff; text-decoration: underline; }
 .settings-section { margin-bottom: 20px; }
 .settings-section h4 { font-family: "Poppins"; font-size: 12px; font-weight: 700; opacity: .55; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 10px; }
 
@@ -1264,20 +1265,36 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
     <!-- AI tab -->
     <div class="stab-content" id="stab-ai">
       <div class="settings-section">
-        <h4>Model provider</h4>
-        <select class="modal-input" id="aiProviderSel" style="margin-bottom:10px;">
-          <option value="ollama">Local model (Ollama)</option>
-          <option value="anthropic">Claude (Anthropic API)</option>
-          <option value="openai">ChatGPT (OpenAI API)</option>
+        <h4>Link your AI to TIVI</h4>
+        <div style="font-size:12.5px;opacity:.75;margin-bottom:10px;">
+          TIVI runs on an AI you choose. Pick a provider, add your key, then test it.
+        </div>
+        <select class="modal-input" id="aiProviderSel" style="margin-bottom:10px;" onchange="renderAiProviderFields()">
+          <option value="anthropic">Claude (your Anthropic API key)</option>
+          <option value="openai">ChatGPT (your OpenAI API key)</option>
+          <option value="ollama">Local model via Ollama (free, runs on your own computer)</option>
         </select>
-        <input class="modal-input" id="aiModelInput" placeholder="Model name (optional, e.g. llama3.2)" style="margin-bottom:10px;" />
+
+        <div id="aiKeyRow" style="margin-bottom:10px;">
+          <div id="aiKeyStatus" style="font-size:12.5px;margin-bottom:7px;"></div>
+          <div style="display:flex;gap:7px;">
+            <input class="modal-input" id="aiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key" style="flex:1;margin:0;" />
+            <button class="btn" onclick="saveAiKey()">Save key</button>
+          </div>
+          <div id="aiKeyHelp" style="font-size:12px;opacity:.65;margin-top:6px;"></div>
+        </div>
+
+        <input class="modal-input" id="aiModelInput" list="aiModelList" placeholder="Model (optional)" style="margin-bottom:10px;" />
+        <datalist id="aiModelList"></datalist>
         <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
           <button class="btn primary" onclick="saveAiConfig()">Save</button>
           <button class="btn" onclick="runAiConnectionTest()">🔌 Test Connection</button>
           <span id="aiTestResult" style="font-size:12.5px;"></span>
         </div>
-        <div style="font-size:12px;opacity:.6;margin-top:8px;">
-          API keys for Claude/ChatGPT live in your local <code>.env</code> file (never in the browser) -- see <code>.env.example</code> in the project root.
+        <div style="font-size:12px;opacity:.6;margin-top:10px;line-height:1.5;">
+          🔒 Your key is encrypted on the TIMELINE server and is never shown again or sent back to this browser.<br>
+          Chat subscriptions (Claude Pro/Max, ChatGPT Plus) can't be connected to other apps. TIVI needs an API key,
+          which is billed separately per use by the provider, or a free local model.
         </div>
       </div>
       <div class="settings-section">
@@ -1440,11 +1457,7 @@ document.getElementById("signOutBtn").addEventListener("click", confirmSignOut);
 async function openSettings(){
   document.getElementById("s_displayName").value = CU.displayName;
   openModal("settingsModal");
-  const cfg = await getAiConfig();
-  if(cfg){
-    document.getElementById("aiProviderSel").value = cfg.provider || "ollama";
-    document.getElementById("aiModelInput").value = cfg.model || "";
-  }
+  await loadAiSettings();
   renderMemoryList();
 }
 document.getElementById("settingsBtn").addEventListener("click", openSettings);
@@ -2223,11 +2236,19 @@ function openFullAiFromFab(){
   if (window.innerWidth <= 900) document.getElementById("aiPanel").classList.add("mob-open");
   else setAiPanelOpen(true);
 }
+/* Minimal, safe Markdown for TIVI's replies: escape everything first,
+   then allow **bold**, `code` and line breaks. No raw HTML ever. */
+function renderTiviMd(text){
+  return esc(text)
+    .replace(/\*\*([^*\n]+)\*\*/g,"<strong>$1</strong>")
+    .replace(/`([^`\n]+)`/g,"<code>$1</code>")
+    .replace(/\n/g,"<br>");
+}
 function appendAiMsg(containerId, msg, isUser){
   const c = document.getElementById(containerId);
   const el = document.createElement("div");
   el.className = `ai-msg ${isUser?"user":"assistant"}`;
-  el.textContent = msg;
+  if (isUser) el.textContent = msg; else el.innerHTML = renderTiviMd(msg);
   c.appendChild(el);
   c.scrollTop = c.scrollHeight;
   return el;
@@ -2464,7 +2485,16 @@ async function sendAiMessage(containerId,historyArr,input){
   clearTimeout(slowTimer);
   input.disabled=false; input.focus();
   if(thinking) thinking.remove();
-  if(error){ appendAiMsg(containerId,`⚠ ${error}`,false); return; }
+  if(error){
+    const el=appendAiMsg(containerId,`⚠ ${error}`,false);
+    if(/Settings → AI|isn't linked|Ollama/.test(error)){
+      const b=document.createElement("button");
+      b.className="btn primary"; b.style.cssText="padding:6px 12px;font-size:12px;margin-top:8px;display:block;";
+      b.textContent="🔗 Open AI settings"; b.onclick=openAiSetup;
+      el.appendChild(b);
+    }
+    return;
+  }
   historyArr.push({role:"user",content:val},{role:"assistant",content:text});
   if(historyArr.length>20) historyArr.splice(0,historyArr.length-20);
   const parsed=parseAiReply(text);
@@ -2478,20 +2508,93 @@ function sendAiPanelChat(){ sendAiMessage("aiPanelMessages",_aiPanelHistory,docu
 function sendFabChat(){ sendAiMessage("fabChatMessages",_fabChatHistory,document.getElementById("fabChatInput")); }
 
 /* ─── AI SETTINGS: provider/model, connection test, memory ─── */
+/* Per-provider details for the "Link your AI" settings section. */
+const AI_PROVIDER_INFO={
+  anthropic:{ needsKey:true, models:["claude-opus-5-5","claude-sonnet-5-5","claude-haiku-5-5"], placeholder:"Model (default: claude-opus-5-5)",
+    help:`Create a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> → API Keys. It starts with <code>sk-ant-</code>.` },
+  openai:{ needsKey:true, models:[], placeholder:"Model (default: gpt-4o-mini)",
+    help:`Create a key at <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com</a> → API keys. It starts with <code>sk-</code>.` },
+  ollama:{ needsKey:false, models:["qwen3:14b","llama3.2"], placeholder:"Model (default: llama3.2, recommended: qwen3:14b)", help:"" },
+};
+let _aiCfg=null;
+async function loadAiSettings(){
+  _aiCfg=await getAiConfig();
+  if(!_aiCfg) return;
+  document.getElementById("aiProviderSel").value=_aiCfg.provider||"anthropic";
+  document.getElementById("aiModelInput").value=_aiCfg.model||"";
+  document.getElementById("aiTestResult").textContent="";
+  renderAiProviderFields();
+}
+function renderAiProviderFields(){
+  const provider=document.getElementById("aiProviderSel").value;
+  const info=AI_PROVIDER_INFO[provider]||AI_PROVIDER_INFO.ollama;
+  document.getElementById("aiKeyRow").style.display=info.needsKey?"":"none";
+  document.getElementById("aiModelInput").placeholder=info.placeholder;
+  document.getElementById("aiModelList").innerHTML=info.models.map(m=>`<option value="${esc(m)}">`).join("");
+  document.getElementById("aiKeyHelp").innerHTML=info.help;
+  document.getElementById("aiKeyInput").value="";
+  const st=(_aiCfg&&_aiCfg.keys&&_aiCfg.keys[provider])||{source:"none"};
+  const el=document.getElementById("aiKeyStatus");
+  if(!info.needsKey){ el.innerHTML=""; return; }
+  if(st.source==="yours") el.innerHTML=`✅ Your key is linked (${esc(st.hint||"")}). <a href="#" onclick="removeAiKey();return false;" style="opacity:.8;">Remove</a>`;
+  else if(st.source==="server") el.innerHTML=`Using the server owner's key. Add your own to use your account instead.`;
+  else el.innerHTML=`<span style="color:#ffb86b;">No key linked yet.</span>`;
+}
+async function saveAiKey(){
+  const provider=document.getElementById("aiProviderSel").value;
+  const input=document.getElementById("aiKeyInput");
+  const key=input.value.trim();
+  if(!key){ toast("Paste your API key first.","warn"); return; }
+  const r=await linkAiKey(provider,key);
+  input.value="";
+  if(r.error){ toast(`⚠ ${r.error}`,"error"); return; }
+  toast(`Key linked ${r.hint} ✓`,"success");
+  await setAiConfig(provider,document.getElementById("aiModelInput").value.trim());
+  await loadAiSettings();
+  refreshTiviSetupHint();
+}
+function removeAiKey(){
+  const provider=document.getElementById("aiProviderSel").value;
+  conf("Remove your API key?","TIVI will stop using your key for this provider until you link one again.",async()=>{
+    const ok=await unlinkAiKey(provider);
+    toast(ok?"Key removed":"⚠ Couldn't remove.", ok?"info":"error");
+    await loadAiSettings(); refreshTiviSetupHint();
+  });
+}
 async function saveAiConfig(){
   const provider=document.getElementById("aiProviderSel").value;
   const model=document.getElementById("aiModelInput").value.trim();
   const ok=await setAiConfig(provider,model);
   document.getElementById("aiTestResult").textContent="";
   toast(ok?"AI settings saved ✓":"⚠ Couldn't save.", ok?"success":"error");
+  if(ok){ _aiCfg=await getAiConfig(); renderAiProviderFields(); refreshTiviSetupHint(); }
 }
 async function runAiConnectionTest(){
   const el=document.getElementById("aiTestResult");
-  el.textContent="Testing…"; el.style.color="";
   await saveAiConfig();
+  el.textContent="Testing…"; el.style.color="";
   const result=await testAiConnection();
-  if(result && result.ok){ el.textContent="✓ Connected"; el.style.color="#8dffaa"; }
+  if(result && result.ok){ el.textContent="✓ Connected. TIVI is ready."; el.style.color="#8dffaa"; }
   else { el.textContent=`⚠ ${result?.error||"Couldn't connect."}`; el.style.color="#ff8080"; }
+}
+/* Open Settings straight on the AI tab (used by TIVI's setup prompt). */
+async function openAiSetup(){
+  await openSettings();
+  const btn=[...document.querySelectorAll(".stab")].find(b=>(b.getAttribute("onclick")||"").includes("stab-ai"));
+  if(btn) switchStab(btn,"stab-ai");
+}
+/* If TIVI isn't linked to any AI yet, show a setup card in the panel. */
+async function refreshTiviSetupHint(){
+  const cfg=await getAiConfig();
+  const box=document.getElementById("aiPanelMessages");
+  let card=document.getElementById("tiviSetupCard");
+  if(cfg && cfg.linked){ card?.remove(); return; }
+  if(card) return;
+  card=document.createElement("div");
+  card.id="tiviSetupCard"; card.className="ai-msg assistant";
+  card.innerHTML=`<div style="margin-bottom:8px;">To start chatting, link TIVI to an AI: your Claude or ChatGPT API key, or a free local model.</div>
+    <button class="btn primary" style="padding:6px 12px;font-size:12px;" onclick="openAiSetup()">🔗 Link your AI</button>`;
+  box.appendChild(card);
 }
 async function renderMemoryList(){
   const list=document.getElementById("memoryList");
@@ -2626,6 +2729,7 @@ window.addEventListener("DOMContentLoaded", async ()=>{
   switchPageTab(tabFromHash(), {pushHash:false});
   offerLegacyImport();
   startReminderLoop();
+  refreshTiviSetupHint();
   hideLoadingScreen();
 });
 </script>

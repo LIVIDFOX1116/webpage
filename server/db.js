@@ -10,7 +10,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.join(__dirname, "data");
+// TIMELINE_DATA_DIR lets a host (or a test run) keep data somewhere else.
+export const DATA_DIR = process.env.TIMELINE_DATA_DIR || path.join(__dirname, "data");
 const DB_FILE = path.join(DATA_DIR, "db.json");
 
 const EMPTY_DB = { users: {}, sessions: {}, projects: {}, notes: {} };

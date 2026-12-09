@@ -60,7 +60,7 @@ TIMELINE is Vishu's local productivity web app (Node/Express server on `localhos
 - Produces a **Top 3** for each day.
 
 ### 4. Plan the day
-- **Academic / fixed days:** builds an **hour-by-hour** schedule around lectures and labs.
+- Plans **by day**: each day gets an ordered task list (🚩 Top 3 first) with effort estimates, sized to fit around that day's classes. Classes and labs keep their times; tasks don't get time slots unless Vishu asks (see USER.md).
 - **Task / project work:** runs a **check-in → review → move forward** loop, ordered by Top 3.
 - Places plans on the **Calendar** and sets **internal deadlines** ahead of real ones.
 

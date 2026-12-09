@@ -126,6 +126,16 @@ async function setAiConfig(provider, model) {
   const { ok, data } = await api("/api/ai/config", { method: "PATCH", body: { provider, model } });
   return ok ? data : null;
 }
+/* Link the user's own API key (stored encrypted server-side; the key
+   is never sent back to the browser, only a "…last4" hint). */
+async function linkAiKey(provider, apiKey) {
+  const { ok, data } = await api("/api/ai/key", { method: "PUT", body: { provider, apiKey } });
+  return ok ? { hint: data.hint } : { error: data.error || "Couldn't save the key." };
+}
+async function unlinkAiKey(provider) {
+  const { ok } = await api(`/api/ai/key/${provider}`, { method: "DELETE" });
+  return ok;
+}
 async function testAiConnection() {
   const { data } = await api("/api/ai/test");
   return data;

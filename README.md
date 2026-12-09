@@ -70,21 +70,36 @@ answer questions about your own data ("what's overdue?", "how did I do this
 week?") and propose creating/updating Work items, Projects, and tasks — it
 always shows a preview with Confirm/Cancel before changing anything.
 
-**No setup is required to run the app** — without any provider configured,
-the assistant just shows a clear "couldn't connect" message instead of
-crashing. To actually use it, pick one in Settings → AI:
+### Linking your AI (each user brings their own)
 
-- **Local model (Ollama, default)** — install [Ollama](https://ollama.com),
-  run `ollama serve`, pull a model (e.g. `ollama pull llama3.2`), then enter
-  that model name in Settings. Fully on-device, no API key, no data leaves
-  your machine.
-- **Claude (Anthropic)** — copy `.env.example` to `.env` in the project root
-  and set `ANTHROPIC_API_KEY=<your key>`, then restart the server.
-- **ChatGPT (OpenAI)** — same, but `OPENAI_API_KEY=<your key>` in `.env`.
+Until a user links an AI, the TIVI panel shows a **🔗 Link your AI** card.
+In **Settings → AI** each user picks a provider:
 
-Use Settings → AI → **Test Connection** to check it's working before relying
-on it. API keys only ever live in your local `.env` (gitignored) — never in
-the browser or committed to the repo.
+- **Claude (default)**: paste your own Anthropic API key from
+  [console.anthropic.com](https://console.anthropic.com/settings/keys).
+  Uses the official `@anthropic-ai/sdk`. The default model is `claude-opus-5-5`,
+  and you can pick `claude-sonnet-5-5` or `claude-haiku-5-5` in the model
+  field. TIVI's identity files are sent as a cached prompt block, so repeat
+  messages are cheaper. Server-side refusal fallbacks are on.
+- **ChatGPT**: paste your own OpenAI API key.
+- **Local model (Ollama)**: free, no key, runs on your own GPU (see below).
+
+Then click **Test Connection**.
+
+**How keys are stored:** encrypted per user (AES-256-GCM) in `db.json`. They
+are never sent back to the browser (only a "…last4" hint) and are decrypted
+only in memory when calling the provider. The encryption secret is
+`TIVI_SECRET` in `.env`; for a local install a random one is generated once
+into `server/data/secret.key`. **Set your own `TIVI_SECRET` when you host
+TIMELINE**, and keep it stable, because changing it means users must re-link.
+
+`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` in `.env` still work as an optional
+server-wide fallback for users who haven't linked their own.
+
+**Why not a subscription login?** Chat subscriptions (Claude Pro/Max,
+ChatGPT Plus) can't be connected to third-party apps. Anthropic's terms don't
+allow apps to offer claude.ai login, and ChatGPT Plus doesn't include API
+access. API keys are billed separately, per use, by each provider.
 
 **Memory** — the assistant can save short, durable notes about you (stated
 preferences, routines, goals) as it chats, shown in Settings → AI → "What the

@@ -18,7 +18,8 @@ import { hashPassword, verifyPassword, newToken, newId } from "./auth.js";
 import * as ollamaProvider from "./providers/ollama.js";
 import * as anthropicProvider from "./providers/anthropic.js";
 import * as openaiProvider from "./providers/openai.js";
-import { buildTiviSystemPrompt, loadTiviIdentity } from "./tivi.js";
+import { buildTiviPromptParts, loadTiviIdentity } from "./tivi.js";
+import { encryptSecret, decryptSecret, keyHint } from "./secrets.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
@@ -26,10 +27,23 @@ dotenv.config({ path: path.join(__dirname, "..", ".env") });
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
 const PORT = process.env.PORT || 4100;
 const PROVIDERS = { ollama: ollamaProvider, anthropic: anthropicProvider, openai: openaiProvider };
-function providerCreds(name) {
-  if (name === "anthropic") return { apiKey: process.env.ANTHROPIC_API_KEY };
-  if (name === "openai") return { apiKey: process.env.OPENAI_API_KEY };
+const KEY_PROVIDERS = ["anthropic", "openai"];
+const ENV_KEYS = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" };
+
+/* A user's own linked key wins; the server owner's .env key is the
+   fallback (handy for a single-user local install). */
+async function providerCreds(name, user) {
+  if (KEY_PROVIDERS.includes(name)) {
+    const own = await decryptSecret(((user && user.aiKeys) || {})[name]);
+    return { apiKey: own || process.env[ENV_KEYS[name]] || null };
+  }
   return { baseUrl: process.env.OLLAMA_BASE_URL };
+}
+async function keyStatus(user, name) {
+  const own = await decryptSecret(((user && user.aiKeys) || {})[name]);
+  if (own) return { source: "yours", hint: keyHint(own) };
+  if (process.env[ENV_KEYS[name]]) return { source: "server", hint: null };
+  return { source: "none", hint: null };
 }
 
 const app = express();
@@ -369,33 +383,60 @@ app.delete("/api/reminders/:id", requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.get("/api/ai/config", requireAuth, (req, res) => {
+/* Which AI powers TIVI for this user, and whether it's linked. Never
+   returns key material -- only where the key comes from and "…last4". */
+app.get("/api/ai/config", requireAuth, async (req, res) => {
   const prefs = req.user.prefs || {};
+  const provider = prefs.aiProvider || "anthropic";
+  const keys = {};
+  for (const name of KEY_PROVIDERS) keys[name] = await keyStatus(req.user, name);
   res.json({
-    provider: prefs.aiProvider || "ollama",
+    provider,
     model: prefs.aiModel || "",
-    hasAnthropicKey: !!process.env.ANTHROPIC_API_KEY,
-    hasOpenAIKey: !!process.env.OPENAI_API_KEY,
+    keys,
+    linked: provider === "ollama" ? true : keys[provider]?.source !== "none",
     ollamaBaseUrl: process.env.OLLAMA_BASE_URL || "http://localhost:11434",
   });
 });
 
 app.patch("/api/ai/config", requireAuth, async (req, res) => {
   const { provider, model } = req.body || {};
+  if (provider && !PROVIDERS[provider]) return res.status(400).json({ error: `Unknown provider "${provider}".` });
   const updated = await withDb(async (db) => {
     const user = db.users[req.user.id];
-    user.prefs = Object.assign({}, user.prefs, { aiProvider: provider, aiModel: model });
+    user.prefs = Object.assign({}, user.prefs, { aiProvider: provider, aiModel: (model || "").trim() });
     return user;
   });
   res.json({ provider: updated.prefs.aiProvider, model: updated.prefs.aiModel });
 });
 
+/* Link / unlink the user's own API key for a provider. */
+app.put("/api/ai/key", requireAuth, async (req, res) => {
+  const { provider, apiKey } = req.body || {};
+  if (!KEY_PROVIDERS.includes(provider)) return res.status(400).json({ error: "That provider doesn't use an API key." });
+  const key = (apiKey || "").trim();
+  if (key.length < 20 || /\s/.test(key)) return res.status(400).json({ error: "That doesn't look like a valid API key." });
+  const enc = await encryptSecret(key);
+  await withDb(async (db) => {
+    const user = db.users[req.user.id];
+    user.aiKeys = Object.assign({}, user.aiKeys, { [provider]: enc });
+  });
+  res.json({ ok: true, provider, hint: keyHint(key) });
+});
+app.delete("/api/ai/key/:provider", requireAuth, async (req, res) => {
+  await withDb(async (db) => {
+    const user = db.users[req.user.id];
+    if (user.aiKeys) delete user.aiKeys[req.params.provider];
+  });
+  res.json({ ok: true });
+});
+
 app.get("/api/ai/test", requireAuth, async (req, res) => {
   const prefs = req.user.prefs || {};
-  const providerName = prefs.aiProvider || "ollama";
+  const providerName = prefs.aiProvider || "anthropic";
   const provider = PROVIDERS[providerName];
   if (!provider) return res.json({ ok: false, error: `Unknown provider "${providerName}".` });
-  const result = await provider.testConnection({ ...providerCreds(providerName), model: prefs.aiModel });
+  const result = await provider.testConnection({ ...(await providerCreds(providerName, req.user)), model: prefs.aiModel });
   res.json(result);
 });
 
@@ -404,14 +445,22 @@ app.post("/api/chat", requireAuth, async (req, res) => {
   if (!message || !message.trim()) return res.status(400).json({ error: "Message is required." });
   const db = await readDb();
   const prefs = req.user.prefs || {};
-  const providerName = prefs.aiProvider || "ollama";
+  const providerName = prefs.aiProvider || "anthropic";
   const provider = PROVIDERS[providerName];
   if (!provider) return res.status(400).json({ error: `Unknown provider "${providerName}".` });
 
-  const systemPrompt = await buildTiviSystemPrompt(req.user.id, db);
-  const messages = [...(Array.isArray(history) ? history : []), { role: "user", content: message }].slice(-20);
+  const { stable, live } = await buildTiviPromptParts(req.user.id, db);
+  const systemPrompt = `${stable}\n\n${live}`;
+  // Only plain user/assistant text turns from the client, starting with a user turn.
+  let messages = [...(Array.isArray(history) ? history : []), { role: "user", content: message }]
+    .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+    .slice(-20);
+  while (messages.length && messages[0].role !== "user") messages.shift();
 
-  const result = await provider.chat({ ...providerCreds(providerName), model: prefs.aiModel, systemPrompt, messages });
+  const result = await provider.chat({
+    ...(await providerCreds(providerName, req.user)),
+    model: prefs.aiModel, systemPrompt, systemParts: { stable, live }, messages,
+  });
   if (result.error) return res.status(502).json({ error: result.error });
   res.json({ text: result.text });
 });

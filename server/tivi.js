@@ -94,21 +94,24 @@ export function buildContextSummary(userId, db) {
   ].join("\n");
 }
 
-export async function buildTiviSystemPrompt(userId, db) {
+/* Two parts so providers that support prompt caching can cache the big
+   stable part (identity files + rules, changes only when the .md files
+   are edited) and send only the small live part fresh each message. */
+export async function buildTiviPromptParts(userId, db) {
   const identity = await loadTiviIdentity();
   const context = buildContextSummary(userId, db);
   const mem = (db.memory || {})[userId] || [];
   const memoryBlock = mem.length ? mem.slice(-40).map(m => `- ${m.text}`).join("\n") : "(no saved memories yet)";
 
-  return `You are TIVI, the agent that runs TIMELINE, the user's personal workflow planner. The three files below define who you are, how you behave and who you work for. Follow them closely.
-
-${identity}
-
-===== LIVE TIMELINE DATA =====
+  const live = `===== LIVE TIMELINE DATA =====
 ${context}
 
 ===== WHAT YOU'VE LEARNED ABOUT THE USER (long-term memory) =====
-${memoryBlock}
+${memoryBlock}`;
+
+  const stable = `You are TIVI, the agent that runs TIMELINE, the user's personal workflow planner. You are chatting with the user inside the TIMELINE web app. The three files below define who you are, how you behave and who you work for. Follow them closely. The user's live data and your saved memories come after the rules.
+
+${identity}
 
 ===== HOW TO CHANGE THINGS IN TIMELINE =====
 You cannot edit data directly from this chat. When you want to create, plan, reschedule or update anything, you propose it and the app shows the user a preview with Confirm / Cancel. Never claim a change is already done.
@@ -132,12 +135,22 @@ Action types:
 - add_reference {project, url, label?}   (only real, well-known URLs you are confident exist: official docs, repos, courses)
 - create_note {text}
 - create_reminder {text, at:"YYYY-MM-DDTHH:MM" local time}
-Rules: use exact names from the data above. Dates are YYYY-MM-DD. Priority "high" marks a 🚩 flagged item. Only include an actions block when a change is actually wanted. Keep the visible text short and lead with the plan; the actions block carries the details. You cannot delete anything; if deletion is needed, tell the user to do it themselves.
+Rules: use exact names from the LIVE TIMELINE DATA section. Dates are YYYY-MM-DD. Priority "high" marks a 🚩 flagged item. Only include an actions block when a change is actually wanted. Keep the visible text short and lead with the plan; the actions block carries the details. You cannot delete anything; if deletion is needed, tell the user to do it themselves.
 
 ===== REMEMBERING THINGS =====
 When you learn something durable about the user (timetable, focus hours, habits, preferences, goals, what blocks them), end your reply with:
 \`\`\`memory
 {"text":"short memory to remember"}
 \`\`\`
-At most one per reply. Use this especially to fill the "To learn" gaps listed in USER.md.`;
+At most one per reply. Use this especially to fill the "To learn" gaps listed in USER.md.
+
+Formatting: the chat panel renders basic Markdown (bold, lists, line breaks). Keep replies short and scannable.`;
+
+  return { stable, live };
+}
+
+/* Single-string form for providers without prompt caching. */
+export async function buildTiviSystemPrompt(userId, db) {
+  const { stable, live } = await buildTiviPromptParts(userId, db);
+  return `${stable}\n\n${live}`;
 }
