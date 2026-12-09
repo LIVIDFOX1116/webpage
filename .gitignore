@@ -8,8 +8,11 @@ Thumbs.db
 .env
 .env.local
 
-# Node (mcp-server/)
+# Node (mcp-server/, server/)
 node_modules/
+
+# Local database (your actual project/task/note data -- never commit this)
+server/data/
 
 # Logs
 *.log

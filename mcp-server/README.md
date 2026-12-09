@@ -2,8 +2,13 @@
 
 Lets Claude read and update your TIMELINE planner directly -- "add a task",
 "mark X done", "what's my progress this week?", "log that I spent 2 hours on Y".
-It talks to the same Supabase backend the website uses, so changes appear on
-the site immediately and vice versa.
+It talks to the same local server (`npm start` from the project root) the
+website itself uses, so changes appear on the site immediately and vice versa.
+No cloud backend involved -- everything stays on your machine.
+
+**The local server must already be running** (`npm start` from the project
+root) before you use this, and you must have already signed up in the app
+with the email/password you put in `.env` below.
 
 ## Setup
 
@@ -18,12 +23,12 @@ the site immediately and vice versa.
    cp .env.example .env
    ```
    Then fill in:
-   - `SUPABASE_URL` / `SUPABASE_ANON_KEY` -- same values as `supabase-config.js` in the main app.
-   - `TIMELINE_EMAIL` / `TIMELINE_PASSWORD` -- your TIMELINE login (the same one you use on the website).
+   - `TIMELINE_SERVER_URL` -- where the local server is running (default `http://localhost:4100`).
+   - `TIMELINE_EMAIL` / `TIMELINE_PASSWORD` -- your TIMELINE login (an account you've already signed up with in the app).
 
    `.env` is gitignored -- it never gets committed.
 
-3. Test it starts cleanly:
+3. Test it starts cleanly (with the local server already running in another terminal):
    ```
    npm start
    ```
@@ -79,9 +84,10 @@ error telling you what it actually found instead of guessing wrong.
 
 ## Security notes
 
-- The anon key is safe to be public (Supabase's security model relies on Row
-  Level Security, not on hiding it) -- but `TIMELINE_PASSWORD` in your `.env`
-  is a real credential. Keep `.env` local; never share it or commit it.
-- The server signs in as you via Supabase Auth (same as the website login),
-  so every read/write is scoped by RLS to your account only -- it never uses
-  an elevated service-role key.
+- `TIMELINE_PASSWORD` in your `.env` is a real credential. Keep `.env` local;
+  never share it or commit it.
+- The server signs in as you via the local server's own login endpoint (same
+  as the website login), so it only ever sees your own data -- there's no
+  elevated/admin access path.
+- Everything is local: no data leaves your machine unless you later choose to
+  host the server somewhere.

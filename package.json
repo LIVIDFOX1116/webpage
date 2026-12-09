@@ -2,8 +2,11 @@
   "name": "timeline-planner",
   "private": true,
   "type": "module",
-  "description": "Static site + Vercel serverless agent API for the TIMELINE personal project planner.",
+  "description": "TIMELINE personal project planner -- local Node server + local JSON database, no cloud backend.",
+  "scripts": {
+    "start": "node server/index.js"
+  },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0"
+    "express": "^4.21.2"
   }
 }

@@ -1,7 +1,7 @@
 {
   "name": "timeline-mcp-server",
   "version": "1.0.0",
-  "description": "MCP server letting Claude read and update the TIMELINE planner's Supabase data.",
+  "description": "MCP server letting Claude read and update the TIMELINE planner's local data.",
   "type": "module",
   "main": "index.js",
   "scripts": {
@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@supabase/supabase-js": "^2.120.0",
     "dotenv": "^18.0.10",
     "zod": "^4.6.7"
   }

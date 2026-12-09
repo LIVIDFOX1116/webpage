@@ -8,8 +8,6 @@
 <link rel="icon" href="favicon.ico">
 <meta name="theme-color" content="#1a1f2e">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
-<script src="supabase-config.js"></script>
 <script src="app-data.js"></script>
 
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
@@ -406,11 +404,10 @@ form.addEventListener("submit", async (e) => {
   loginBtn.classList.add("loading");
 
   try {
-    const { error } = await sb.auth.signInWithPassword({ email, password });
+    const { error } = await signInUser(email, password);
 
     if (error) {
-      showError(error.message.includes("Invalid login credentials")
-        ? "Incorrect email or password." : error.message);
+      showError(error);
       return;
     }
 

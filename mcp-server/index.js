@@ -1,20 +1,18 @@
 #!/usr/bin/env node
 /* ════════════════════════════════════════
    TIMELINE MCP SERVER
-   Lets Claude read and update your TIMELINE planner data directly in
-   Supabase -- the same backend the website uses, so changes appear
-   on the site immediately and vice versa.
+   Lets Claude read and update your TIMELINE planner data directly --
+   talks to the same local server (server/index.js) the website
+   itself uses, over plain HTTP to localhost, so changes appear on
+   the site immediately and vice versa. No cloud backend involved.
 
    Auth: signs in with your own TIMELINE_EMAIL/TIMELINE_PASSWORD (from
-   .env, never hard-coded) exactly like the website's login form does,
-   so every call is scoped by Supabase's Row Level Security to your
-   account only -- same security model as the browser, no elevated
-   service_role key involved.
+   .env, never hard-coded) exactly like the website's login form does.
+   The account must already exist -- sign up once in the app first.
 ════════════════════════════════════════ */
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import dotenv from "dotenv";
-import { createClient } from "@supabase/supabase-js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -26,7 +24,8 @@ import { z } from "zod";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, ".env") });
 
-const { SUPABASE_URL, SUPABASE_ANON_KEY, TIMELINE_EMAIL, TIMELINE_PASSWORD } = process.env;
+const { TIMELINE_EMAIL, TIMELINE_PASSWORD } = process.env;
+const SERVER_URL = process.env.TIMELINE_SERVER_URL || "http://localhost:4100";
 
 function requireEnv(name, value) {
   if (!value) {
@@ -34,22 +33,49 @@ function requireEnv(name, value) {
     process.exit(1);
   }
 }
-requireEnv("SUPABASE_URL", SUPABASE_URL);
-requireEnv("SUPABASE_ANON_KEY", SUPABASE_ANON_KEY);
 requireEnv("TIMELINE_EMAIL", TIMELINE_EMAIL);
 requireEnv("TIMELINE_PASSWORD", TIMELINE_PASSWORD);
 
-const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let token = null;
+
+async function api(pathname, { method = "GET", body } = {}, retry = true) {
+  const res = await fetch(`${SERVER_URL}${pathname}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401 && retry) {
+    token = null;
+    await ensureSignedIn();
+    return api(pathname, { method, body }, false);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request to ${pathname} failed (${res.status})`);
+  return data;
+}
 
 async function ensureSignedIn() {
-  const { data: { session } } = await sb.auth.getSession();
-  if (session) return session;
-  const { data, error } = await sb.auth.signInWithPassword({ email: TIMELINE_EMAIL, password: TIMELINE_PASSWORD });
-  if (error) {
-    console.error(`Supabase sign-in failed: ${error.message}`);
+  if (token) return;
+  let res;
+  try {
+    res = await fetch(`${SERVER_URL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: TIMELINE_EMAIL, password: TIMELINE_PASSWORD }),
+    });
+  } catch (e) {
+    console.error(`Couldn't reach the TIMELINE server at ${SERVER_URL}. Is it running? (npm start in the project root)`);
     process.exit(1);
   }
-  return data.session;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    console.error(`Sign-in failed: ${data.error || res.status}. Make sure you've signed up with this email in the app first.`);
+    process.exit(1);
+  }
+  token = data.token;
 }
 
 /* ─── HELPERS ─── */
@@ -65,9 +91,8 @@ function completion(tasks) {
 }
 
 async function fetchProjects() {
-  const { data, error } = await sb.from("projects").select("*").order("created_at", { ascending: false });
-  if (error) throw new Error(`Couldn't load projects: ${error.message}`);
-  return data;
+  const data = await api("/api/projects");
+  return data.projects;
 }
 
 /** Find one project by id (exact) or name (case-insensitive exact, then substring).
@@ -183,8 +208,7 @@ server.tool(
     const p = findProject(projects, project);
     const newTask = { id: uid(), title, done: false, due: due || null, priority, doneAt: null };
     const tasks = [...(p.tasks || []), newTask];
-    const { error } = await sb.from("projects").update({ tasks }).eq("id", p.id);
-    if (error) throw new Error(`Couldn't save task: ${error.message}`);
+    await api(`/api/projects/${p.id}`, { method: "PUT", body: { tasks } });
     return text({ created: newTask, project: p.name });
   }
 );
@@ -209,8 +233,7 @@ server.tool(
     if (due !== undefined) updated.due = due;
     if (priority !== undefined) updated.priority = priority;
     tasks[idx] = updated;
-    const { error } = await sb.from("projects").update({ tasks }).eq("id", p.id);
-    if (error) throw new Error(`Couldn't save changes: ${error.message}`);
+    await api(`/api/projects/${p.id}`, { method: "PUT", body: { tasks } });
     return text({ updated, project: p.name });
   }
 );
@@ -229,8 +252,7 @@ server.tool(
     const tasks = [...(p.tasks || [])];
     const idx = findTaskIndex(tasks, task);
     tasks[idx] = { ...tasks[idx], done, doneAt: done ? Date.now() : null };
-    const { error } = await sb.from("projects").update({ tasks }).eq("id", p.id);
-    if (error) throw new Error(`Couldn't save changes: ${error.message}`);
+    await api(`/api/projects/${p.id}`, { method: "PUT", body: { tasks } });
     return text({ task: tasks[idx].title, done, project: p.name });
   }
 );
@@ -249,10 +271,8 @@ server.tool(
     parts.push(description);
     if (project) parts.push(`(${project})`);
     const noteText = parts.join(" — ").replace(" — (", " (");
-    const { data: userData } = await sb.auth.getUser();
-    const { data, error } = await sb.from("notes").insert({ user_id: userData.user.id, text: noteText }).select().single();
-    if (error) throw new Error(`Couldn't save progress note: ${error.message}`);
-    return text({ logged: data.text, at: data.created_at });
+    const data = await api("/api/notes", { method: "POST", body: { text: noteText } });
+    return text({ logged: data.note.text, at: new Date(data.note.at).toISOString() });
   }
 );
 
