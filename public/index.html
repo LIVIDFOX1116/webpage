@@ -484,9 +484,8 @@ body {
   animation: revealUp .5s .3s both;
 }
 .map-scroll { overflow-x: auto; padding-bottom: 5px; }
-.map-grid { display: flex; gap: 4px; }
-.map-col { display: flex; flex-direction: column; gap: 4px; }
-.cell { width: 13px; height: 13px; border-radius: 3px; background: var(--g0); border: 1px solid rgba(255,255,255,.08); flex-shrink: 0; transition: transform .15s; cursor: default; }
+.map-grid { display: grid; grid-template-columns: repeat(14, 1fr); grid-template-rows: repeat(2, 1fr); gap: 5px; max-width: 420px; }
+.cell { width: 100%; aspect-ratio: 1; border-radius: 3px; background: var(--g0); border: 1px solid rgba(255,255,255,.08); transition: transform .15s; cursor: pointer; }
 .cell:hover { transform: scale(1.5); z-index: 10; position: relative; }
 .cell.l1 { background: rgba(100,160,255,.22); }
 .cell.l2 { background: rgba(100,160,255,.48); }
@@ -782,8 +781,8 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
     <!-- HERO -->
     <header class="hero" id="dashboard">
       <button class="hero-mob-menu" id="mobSettingsBtn" aria-label="Open settings"><span class="material-icons-outlined">settings</span></button>
-      <h1>TIMELINE</h1>
-      <div class="subtitle">your personal project planner</div>
+      <h1 id="heroTitle">TIMELINE</h1>
+      <div class="subtitle" id="heroSubtitle">your personal project planner</div>
     </header>
 
     <div class="container">
@@ -806,7 +805,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
 
         <!-- HEATMAP -->
         <section class="heatmap" id="heatmap">
-          <div class="section-title" style="margin-bottom:14px;">Activity Heatmap <span style="font-size:13px;opacity:.5;font-weight:400;">(16 weeks)</span></div>
+          <div class="section-title" style="margin-bottom:14px;">Activity Heatmap <span style="font-size:13px;opacity:.5;font-weight:400;">(last 4 weeks)</span></div>
           <div class="map-scroll"><div class="map-grid" id="heatGrid"></div></div>
           <div class="map-footer">
             <span style="font-size:12px;opacity:.6;">Tasks completed per day</span>
@@ -1799,25 +1798,22 @@ function renderActivityLog(){
 ════════════════════════════════════════ */
 function renderHeatmap(){
   const grid=document.getElementById("heatGrid"); grid.innerHTML="";
-  const cols=16,rows=7;
+  const total=28; // last 4 weeks, 2 rows x 14 cols -- oldest top-left, today bottom-right
   const days=[];
   const now=new Date();
-  for(let i=cols*rows-1;i>=0;i--){ const d=new Date(now); d.setDate(now.getDate()-i); days.push(d); }
+  for(let i=total-1;i>=0;i--){ const d=new Date(now); d.setDate(now.getDate()-i); days.push(d); }
   const counts={};
   loadP().forEach(p=>(p.tasks||[]).forEach(t=>{ if(t.done&&t.doneAt){ const k=fd(new Date(t.doneAt)); counts[k]=(counts[k]||0)+1; } }));
   const max=Math.max(1,...Object.values(counts));
-  for(let c=0;c<cols;c++){
-    const col=document.createElement("div"); col.className="map-col";
-    for(let r=0;r<rows;r++){
-      const d=days[c*rows+r], k=fd(d), v=counts[k]||0;
-      const cell=document.createElement("div");
-      let cls="cell";
-      if(v>0){ const q=v/max; if(q>.75)cls+=" l4"; else if(q>.5)cls+=" l3"; else if(q>.25)cls+=" l2"; else cls+=" l1"; }
-      cell.className=cls; cell.title=`${k}: ${v} completed`;
-      col.appendChild(cell);
-    }
-    grid.appendChild(col);
-  }
+  days.forEach(d=>{
+    const k=fd(d), v=counts[k]||0;
+    const cell=document.createElement("div");
+    let cls="cell";
+    if(v>0){ const q=v/max; if(q>.75)cls+=" l4"; else if(q>.5)cls+=" l3"; else if(q>.25)cls+=" l2"; else cls+=" l1"; }
+    cell.className=cls; cell.title=`${k}: ${v} completed`;
+    cell.addEventListener("click",()=>toast(`${k}: ${v} completed`,"info"));
+    grid.appendChild(cell);
+  });
 }
 
 /* ════════════════════════════════════════
@@ -1893,6 +1889,7 @@ function switchPageTab(tab, opts){
   document.querySelectorAll(".page-tab").forEach(x=>x.classList.toggle("on", x.dataset.tab===tab));
   document.querySelectorAll(".nav-item[data-tab], .bottom-tab-item").forEach(x=>x.classList.toggle("active", x.dataset.tab===tab));
   window.scrollTo({top:0});
+  updateHeroVisibility();
   if (pushHash && (location.hash||"").replace(/^#\/?/, "") !== tab) location.hash = "/" + tab;
 }
 window.addEventListener("hashchange", () => switchPageTab(tabFromHash(), {pushHash:false}));
@@ -1977,11 +1974,35 @@ document.addEventListener("keydown",e=>{
 });
 
 /* ════════════════════════════════════════
+   HERO HEADING -- only on Home, and only until
+   the user's first entry (project/task/note),
+   then gone for good (persisted, not re-derived
+   from current data -- deleting everything later
+   must not bring it back).
+════════════════════════════════════════ */
+function updateHeroVisibility(){
+  const onHome = document.querySelector(".page-tab.on")?.dataset.tab === "home";
+  const show = onHome && !loadPref().seenFirstEntry;
+  document.getElementById("heroTitle").style.display = show ? "" : "none";
+  document.getElementById("heroSubtitle").style.display = show ? "" : "none";
+}
+async function checkFirstEntryFlag(){
+  if(loadPref().seenFirstEntry) return;
+  const hasEntry = loadP().length>0 || loadN().length>0;
+  if(hasEntry){
+    await persistPrefs({seenFirstEntry:true});
+    updateHeroVisibility();
+  }
+}
+
+/* ════════════════════════════════════════
    REFRESH ALL
 ════════════════════════════════════════ */
 function refresh(){
   renderWelcome(); renderMonthCal(); renderProjects(); renderHeatmap(); renderRecent(); renderNotes(); renderActivityLog();
   if(calActive) suggestFocusForDay(calActive); else suggestFocus();
+  checkFirstEntryFlag();
+  updateHeroVisibility();
 }
 
 /* ════════════════════════════════════════
