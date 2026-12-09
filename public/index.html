@@ -712,9 +712,69 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
   .quick-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .quick-btns .btn { justify-content: center; padding: 14px 10px; }
 }
+
+/* ══════════════════════════════════════════
+   LOADING SCREEN -- 3D ring of frames + a
+   playhead line sweeping across them. Shown on
+   initial load, and (compact variant) while
+   waiting on a slow AI reply.
+══════════════════════════════════════════ */
+.loading-screen {
+  position: fixed; inset: 0; z-index: 99999;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 22px; background: var(--bg-base);
+  transition: opacity .4s ease, visibility .4s;
+}
+.loading-screen.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+.loader-stage { position: relative; width: 150px; height: 84px; perspective: 560px; }
+.loader-ring { position: absolute; inset: 0; transform-style: preserve-3d; animation: loaderSpin 4.5s linear infinite; }
+.loader-frame {
+  position: absolute; inset: 0; border-radius: 6px;
+  background: var(--g1); border: 1px solid var(--gb);
+  box-shadow: 0 8px 22px rgba(0,0,0,.3);
+  backface-visibility: hidden;
+  transform: rotateY(calc(var(--i, 0) * 45deg)) translateZ(70px);
+}
+.loader-playhead {
+  position: absolute; top: -12px; bottom: -12px; left: 50%; width: 2px; margin-left: -1px;
+  background: linear-gradient(to bottom, transparent, var(--blue), transparent);
+  box-shadow: 0 0 10px var(--blue); animation: loaderSweep 2.2s ease-in-out infinite;
+}
+.loader-label { font-family: "Poppins"; font-size: 13px; opacity: .6; letter-spacing: .3px; }
+@keyframes loaderSpin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+@keyframes loaderSweep { 0%, 100% { left: 12%; } 50% { left: 88%; } }
+
+/* Compact inline variant -- the AI chat's "thinking" indicator */
+.loader-stage.mini { width: 64px; height: 36px; perspective: 260px; }
+.loader-stage.mini .loader-frame { transform: rotateY(calc(var(--i, 0) * 45deg)) translateZ(30px); }
+.loader-stage.mini .loader-playhead { top: -6px; bottom: -6px; box-shadow: 0 0 6px var(--blue); }
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-ring { animation: none; }
+  .loader-playhead { animation: none; left: 50%; }
+  .loader-stage { animation: loaderPulse 1.6s ease-in-out infinite; }
+}
+@keyframes loaderPulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
 </style>
 </head>
 <body>
+
+<div class="loading-screen" id="loadingScreen">
+  <div class="loader-stage">
+    <div class="loader-ring">
+      <div class="loader-frame" style="--i:0"></div>
+      <div class="loader-frame" style="--i:1"></div>
+      <div class="loader-frame" style="--i:2"></div>
+      <div class="loader-frame" style="--i:3"></div>
+      <div class="loader-frame" style="--i:4"></div>
+      <div class="loader-frame" style="--i:5"></div>
+      <div class="loader-frame" style="--i:6"></div>
+      <div class="loader-frame" style="--i:7"></div>
+    </div>
+    <div class="loader-playhead"></div>
+  </div>
+  <div class="loader-label">Loading TIMELINE…</div>
+</div>
 
 <div id="vanta-bg"></div>
 <div class="toast-con" id="toastCon"></div>
@@ -2278,16 +2338,32 @@ function renderAiActionPreview(containerId,action){
   c.scrollTop=c.scrollHeight;
 }
 
+/* Compact loading-ring shown only once a reply takes >400ms --
+   never flashes for a fast reply ("never block longer than needed"). */
+function appendMiniLoader(containerId){
+  const c=document.getElementById(containerId);
+  const el=document.createElement("div");
+  el.className="ai-msg assistant";
+  el.innerHTML=`<div class="loader-stage mini"><div class="loader-ring">
+    ${Array.from({length:8},(_,i)=>`<div class="loader-frame" style="--i:${i}"></div>`).join("")}
+  </div><div class="loader-playhead"></div></div>`;
+  c.appendChild(el);
+  c.scrollTop=c.scrollHeight;
+  return el;
+}
+
 let _aiPanelHistory=[], _fabChatHistory=[];
 async function sendAiMessage(containerId,historyArr,input){
   const val=input.value.trim();
   if(!val) return;
   appendAiMsg(containerId,val,true);
   input.value=""; input.disabled=true;
-  const thinking=appendAiMsg(containerId,"…",false);
+  let thinking=null;
+  const slowTimer=setTimeout(()=>{ thinking=appendMiniLoader(containerId); },400);
   const {text,error}=await sendChatMessage(val,historyArr.slice());
+  clearTimeout(slowTimer);
   input.disabled=false; input.focus();
-  thinking.remove();
+  if(thinking) thinking.remove();
   if(error){ appendAiMsg(containerId,`⚠ ${error}`,false); return; }
   historyArr.push({role:"user",content:val},{role:"assistant",content:text});
   if(historyArr.length>20) historyArr.splice(0,historyArr.length-20);
@@ -2438,6 +2514,8 @@ function refresh(){
 /* ════════════════════════════════════════
    INIT
 ════════════════════════════════════════ */
+function hideLoadingScreen(){ document.getElementById("loadingScreen")?.classList.add("hide"); }
+
 window.addEventListener("DOMContentLoaded", async ()=>{
   const ok = await initApp();
   if (!ok) return;
@@ -2447,6 +2525,7 @@ window.addEventListener("DOMContentLoaded", async ()=>{
   refresh();
   switchPageTab(tabFromHash(), {pushHash:false});
   offerLegacyImport();
+  hideLoadingScreen();
 });
 </script>
 </body>

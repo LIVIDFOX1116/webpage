@@ -349,9 +349,60 @@ select.fi option{background:var(--bg-base);}
   .ftab, .rtab, .bbtn { padding:10px 15px; }
   .fi, .ri, .rt-sel { font-size:16px; }
 }
+
+/* ══════════════════════════════════════════
+   LOADING SCREEN -- 3D ring of frames + playhead
+══════════════════════════════════════════ */
+.loading-screen {
+  position: fixed; inset: 0; z-index: 99999;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 22px; background: var(--bg-base);
+  transition: opacity .4s ease, visibility .4s;
+}
+.loading-screen.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+.loader-stage { position: relative; width: 150px; height: 84px; perspective: 560px; }
+.loader-ring { position: absolute; inset: 0; transform-style: preserve-3d; animation: loaderSpin 4.5s linear infinite; }
+.loader-frame {
+  position: absolute; inset: 0; border-radius: 6px;
+  background: var(--g1); border: 1px solid var(--gb);
+  box-shadow: 0 8px 22px rgba(0,0,0,.3);
+  backface-visibility: hidden;
+  transform: rotateY(calc(var(--i, 0) * 45deg)) translateZ(70px);
+}
+.loader-playhead {
+  position: absolute; top: -12px; bottom: -12px; left: 50%; width: 2px; margin-left: -1px;
+  background: linear-gradient(to bottom, transparent, var(--blue), transparent);
+  box-shadow: 0 0 10px var(--blue); animation: loaderSweep 2.2s ease-in-out infinite;
+}
+.loader-label { font-family: "Poppins"; font-size: 13px; opacity: .6; letter-spacing: .3px; }
+@keyframes loaderSpin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+@keyframes loaderSweep { 0%, 100% { left: 12%; } 50% { left: 88%; } }
+@media (prefers-reduced-motion: reduce) {
+  .loader-ring { animation: none; }
+  .loader-playhead { animation: none; left: 50%; }
+  .loader-stage { animation: loaderPulse 1.6s ease-in-out infinite; }
+}
+@keyframes loaderPulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
 </style>
 </head>
 <body>
+
+<div class="loading-screen" id="loadingScreen">
+  <div class="loader-stage">
+    <div class="loader-ring">
+      <div class="loader-frame" style="--i:0"></div>
+      <div class="loader-frame" style="--i:1"></div>
+      <div class="loader-frame" style="--i:2"></div>
+      <div class="loader-frame" style="--i:3"></div>
+      <div class="loader-frame" style="--i:4"></div>
+      <div class="loader-frame" style="--i:5"></div>
+      <div class="loader-frame" style="--i:6"></div>
+      <div class="loader-frame" style="--i:7"></div>
+    </div>
+    <div class="loader-playhead"></div>
+  </div>
+  <div class="loader-label">Loading…</div>
+</div>
 
 <div id="vanta-bg"></div>
 <div class="toast-con" id="toastCon"></div>
@@ -1005,7 +1056,8 @@ function initVanta(prefs){
 
 /* ─── INIT ───
    Pick up the saved theme/accent prefs (same ones Settings saves on
-   the dashboard) and load this project from Supabase before rendering. */
+   the dashboard) and load this project from the local server before
+   rendering. */
 async function initPage(){
   const session = await requireSession("login.html");
   if(!session) return;
@@ -1034,6 +1086,7 @@ async function initPage(){
   renderDeadline();
   renderTasks();
   renderRefs();
+  document.getElementById("loadingScreen")?.classList.add("hide");
 }
 window.addEventListener("DOMContentLoaded", initPage);
 </script>

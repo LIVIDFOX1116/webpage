@@ -208,9 +208,60 @@ body { font-family: "Roboto", sans-serif; color: #fff; min-height: 100vh; min-he
   .input-wrap input { font-size:16px; }
   .auth-left { padding:36px 24px; }
 }
+
+/* ══════════════════════════════════════════
+   LOADING SCREEN -- 3D ring of frames + playhead
+══════════════════════════════════════════ */
+.loading-screen {
+  position: fixed; inset: 0; z-index: 99999;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 22px; background: #1a1f2e;
+  transition: opacity .4s ease, visibility .4s;
+}
+.loading-screen.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+.loader-stage { position: relative; width: 150px; height: 84px; perspective: 560px; }
+.loader-ring { position: absolute; inset: 0; transform-style: preserve-3d; animation: loaderSpin 4.5s linear infinite; }
+.loader-frame {
+  position: absolute; inset: 0; border-radius: 6px;
+  background: rgba(255,255,255,.08); border: 1px solid var(--glass-border);
+  box-shadow: 0 8px 22px rgba(0,0,0,.3);
+  backface-visibility: hidden;
+  transform: rotateY(calc(var(--i, 0) * 45deg)) translateZ(70px);
+}
+.loader-playhead {
+  position: absolute; top: -12px; bottom: -12px; left: 50%; width: 2px; margin-left: -1px;
+  background: linear-gradient(to bottom, transparent, var(--brand), transparent);
+  box-shadow: 0 0 10px var(--brand); animation: loaderSweep 2.2s ease-in-out infinite;
+}
+.loader-label { font-family: "Poppins"; font-size: 13px; opacity: .6; letter-spacing: .3px; color: #fff; }
+@keyframes loaderSpin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+@keyframes loaderSweep { 0%, 100% { left: 12%; } 50% { left: 88%; } }
+@media (prefers-reduced-motion: reduce) {
+  .loader-ring { animation: none; }
+  .loader-playhead { animation: none; left: 50%; }
+  .loader-stage { animation: loaderPulse 1.6s ease-in-out infinite; }
+}
+@keyframes loaderPulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
 </style>
 </head>
 <body>
+
+<div class="loading-screen" id="loadingScreen">
+  <div class="loader-stage">
+    <div class="loader-ring">
+      <div class="loader-frame" style="--i:0"></div>
+      <div class="loader-frame" style="--i:1"></div>
+      <div class="loader-frame" style="--i:2"></div>
+      <div class="loader-frame" style="--i:3"></div>
+      <div class="loader-frame" style="--i:4"></div>
+      <div class="loader-frame" style="--i:5"></div>
+      <div class="loader-frame" style="--i:6"></div>
+      <div class="loader-frame" style="--i:7"></div>
+    </div>
+    <div class="loader-playhead"></div>
+  </div>
+  <div class="loader-label">Loading…</div>
+</div>
 
 <div id="vanta-bg"></div>
 
@@ -323,7 +374,8 @@ window.addEventListener("DOMContentLoaded", () => {
 /* Redirect if already signed in */
 (async () => {
   const session = await getSession();
-  if (session) window.location.href = "index.html";
+  if (session) { window.location.href = "index.html"; return; }
+  document.getElementById("loadingScreen")?.classList.add("hide");
 })();
 
 /* Password toggles */
