@@ -95,6 +95,28 @@ async function replaceAllProjects(projects) {
   return ok ? data.projects : [];
 }
 
+/* ─── WORK ITEMS (standalone chores/tasks, separate from Projects) ─── */
+async function listWorkItems() {
+  const { ok, data } = await api("/api/work-items");
+  return ok ? data.workItems : [];
+}
+async function createWorkItem({ title, notes, deadline, priority }) {
+  const { ok, data } = await api("/api/work-items", { method: "POST", body: { title, notes, deadline, priority } });
+  return ok ? data.workItem : null;
+}
+async function updateWorkItem(id, patch) {
+  const { ok } = await api(`/api/work-items/${id}`, { method: "PUT", body: patch });
+  return ok;
+}
+async function deleteWorkItemRemote(id) {
+  const { ok } = await api(`/api/work-items/${id}`, { method: "DELETE" });
+  return ok;
+}
+async function replaceAllWorkItems(workItems) {
+  const { ok, data } = await api("/api/work-items", { method: "PUT", body: { workItems } });
+  return ok ? data.workItems : [];
+}
+
 /* ─── NOTES ─── */
 async function listNotes() {
   const { ok, data } = await api("/api/notes");

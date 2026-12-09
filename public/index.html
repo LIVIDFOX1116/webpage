@@ -448,6 +448,7 @@ body {
   filter: blur(20px); pointer-events: none; opacity: .65;
 }
 .card h3 { font-family: "Poppins"; font-size: 16px; margin-bottom: 5px; position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; }
+.kind-chip { font-size: 10.5px; font-weight: 600; opacity: .55; letter-spacing: .3px; }
 .pin-indicator { font-size: 12px; }
 .badge { padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-family: "Poppins"; font-weight: 600; display: inline-block; }
 .b-ip   { background: rgba(100,160,255,.4); }
@@ -754,6 +755,9 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
       <button class="nav-item" data-tip="New Project" onclick="openNewProjectModal()">
         <span class="ni material-icons-outlined">add</span><span class="nl">New Project</span>
       </button>
+      <button class="nav-item" data-tip="New Work" onclick="openNewWorkModal()">
+        <span class="ni material-icons-outlined">playlist_add</span><span class="nl">New Work</span>
+      </button>
       <button class="nav-item" data-tip="Quick Task" onclick="openQuickTaskModal()">
         <span class="ni material-icons-outlined">check_circle</span><span class="nl">Quick Task</span>
       </button>
@@ -798,6 +802,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
           </div>
           <div class="quick-btns">
             <button class="btn primary" onclick="openNewProjectModal()">＋ New Project</button>
+            <button class="btn" onclick="openNewWorkModal()">＋ Work</button>
             <button class="btn" onclick="openQuickTaskModal()">＋ Task</button>
             <button class="btn" onclick="switchPageTab('calendar')"><span class="material-icons-outlined">calendar_month</span> My Week</button>
           </div>
@@ -858,21 +863,28 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
       <div class="page-tab" id="tabProjects" data-tab="workflow">
         <section id="projects" style="margin-bottom:26px;">
           <div class="proj-header">
-            <div class="section-title" style="margin-bottom:0;">Projects</div>
+            <div class="section-title" style="margin-bottom:0;">Workflow</div>
             <div class="proj-controls">
               <div class="search-box">
                 <span style="opacity:.4;font-size:14px;">🔍</span>
-                <input type="text" id="searchInput" placeholder="Search projects…" />
+                <input type="text" id="searchInput" placeholder="Search workflow…" />
               </div>
               <select class="sort-sel" id="sortSel">
                 <option value="recent">Recently added</option>
+                <option value="deadline">Deadline</option>
                 <option value="pinned">Pinned first</option>
                 <option value="name">Name A–Z</option>
                 <option value="completion">Completion %</option>
                 <option value="status">Status</option>
               </select>
-              <button class="btn primary" onclick="openNewProjectModal()">＋ Add</button>
+              <button class="btn" onclick="openNewWorkModal()">＋ Work</button>
+              <button class="btn primary" onclick="openNewProjectModal()">＋ Project</button>
             </div>
+          </div>
+          <div class="filter-bar">
+            <button class="fbtn tfbtn on" data-tf="all">All</button>
+            <button class="fbtn tfbtn" data-tf="work">📝 Work</button>
+            <button class="fbtn tfbtn" data-tf="project">📁 Projects</button>
           </div>
           <div class="filter-bar">
             <button class="fbtn on" data-f="all">All</button>
@@ -948,7 +960,8 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
         <div class="fab-chat-open-full" onclick="openFullAiFromFab()">Open full chat ↗</div>
       </div>
       <button class="rbtn" onclick="openNewProjectModal();closeFab()">📁 New Project</button>
-      <button class="rbtn" onclick="openQuickTaskModal();closeFab()">📝 Quick Task</button>
+      <button class="rbtn" onclick="openNewWorkModal();closeFab()">📝 New Work</button>
+      <button class="rbtn" onclick="openQuickTaskModal();closeFab()">✅ Quick Task</button>
       <button class="rbtn" onclick="openModal('noteModal');closeFab()">🗒 Quick Note</button>
     </div>
   </div>
@@ -990,6 +1003,52 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
     <div class="modal-actions">
       <button class="btn primary" onclick="saveNewProject()">Create & Open</button>
       <button class="btn" onclick="closeModal('newProjectModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- New Work -->
+<div class="modal" id="newWorkModal">
+  <div class="modal-box">
+    <h3>📝 New Work</h3>
+    <label class="modal-label" for="nwTitle">Title *</label>
+    <input class="modal-input" id="nwTitle" placeholder="e.g. Renew passport" />
+    <label class="modal-label" for="nwNotes">Notes (optional)</label>
+    <input class="modal-input" id="nwNotes" placeholder="Any extra detail" />
+    <label class="modal-label" for="nwDeadline">Deadline (optional)</label>
+    <input class="modal-input" id="nwDeadline" type="date" />
+    <label class="modal-label" for="nwPriority">Priority</label>
+    <select class="modal-input" id="nwPriority">
+      <option value="med">⚡ Medium</option>
+      <option value="high">🔴 High</option>
+      <option value="low">🟢 Low</option>
+    </select>
+    <div class="modal-actions">
+      <button class="btn primary" onclick="saveNewWork()">Add Work</button>
+      <button class="btn" onclick="closeModal('newWorkModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Work -->
+<div class="modal" id="editWorkModal">
+  <div class="modal-box">
+    <h3>✏ Edit Work</h3>
+    <label class="modal-label" for="ewTitle">Title *</label>
+    <input class="modal-input" id="ewTitle" />
+    <label class="modal-label" for="ewNotes">Notes</label>
+    <input class="modal-input" id="ewNotes" />
+    <label class="modal-label" for="ewDeadline">Deadline</label>
+    <input class="modal-input" id="ewDeadline" type="date" />
+    <label class="modal-label" for="ewPriority">Priority</label>
+    <select class="modal-input" id="ewPriority">
+      <option value="med">⚡ Medium</option>
+      <option value="high">🔴 High</option>
+      <option value="low">🟢 Low</option>
+    </select>
+    <div class="modal-actions">
+      <button class="btn primary" onclick="saveEditWork()">Save Changes</button>
+      <button class="btn" onclick="closeModal('editWorkModal')">Cancel</button>
     </div>
   </div>
 </div>
@@ -1065,6 +1124,7 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
     <h3>⌨️ Keyboard Shortcuts</h3>
     <div class="kbd-grid">
       <div class="kbd-row"><span>New project</span><kbd>N</kbd></div>
+      <div class="kbd-row"><span>New work</span><kbd>W</kbd></div>
       <div class="kbd-row"><span>Quick task</span><kbd>T</kbd></div>
       <div class="kbd-row"><span>Quick note</span><kbd>Q</kbd></div>
       <div class="kbd-row"><span>Search</span><kbd>/</kbd></div>
@@ -1264,9 +1324,11 @@ function startVanta(bgKey) {
 let CU = { id:null, email:"", displayName:"" };
 let _projects = [];
 let _notes = [];
+let _workItems = [];
 let _prefs = {};
 const loadP = () => _projects;
 const loadN = () => _notes;
+const loadW = () => _workItems;
 const loadPref = () => _prefs;
 
 async function persistPrefs(patch) {
@@ -1309,6 +1371,7 @@ async function initApp() {
   _prefs = await getPrefs();
   _projects = await listProjects();
   _notes = await listNotes();
+  _workItems = await listWorkItems();
   return true;
 }
 
@@ -1344,13 +1407,19 @@ function relTime(ts) {
   return "just now";
 }
 
+/* Projects are multi-phase (Phase 4) -- tasks live in phases[].tasks,
+   not directly on the project. This flattens them for anything that
+   needs "all of this project's tasks" (status, completion, calendar,
+   focus, heatmap, activity log). */
+function projectTasks(p) { return (p.phases||[]).flatMap(ph=>ph.tasks||[]); }
+
 function computeStatus(p) {
-  const t=p.tasks||[]; if(!t.length) return "not-started";
+  const t=projectTasks(p); if(!t.length) return "not-started";
   return t.some(x=>!x.done)?"in-progress":"done";
 }
 function statusLabel(s) { return {done:"Done","in-progress":"In Progress","not-started":"Not Started"}[s]||s; }
 function completion(p) {
-  const t=p.tasks||[], total=t.length, done=t.filter(x=>x.done).length;
+  const t=projectTasks(p), total=t.length, done=t.filter(x=>x.done).length;
   return {total,done,left:total-done,pct:total?Math.round(done/total*100):0};
 }
 
@@ -1420,10 +1489,14 @@ function renderWelcome() {
   const projects=loadP(); let total=0,done=0,done7=0,overdue=0;
   const ago7 = Date.now()-7*86400000;
   projects.forEach(p=>{
-    (p.tasks||[]).forEach(t=>{
+    projectTasks(p).forEach(t=>{
       total++; if(t.done){ done++; if(t.doneAt&&t.doneAt>=ago7)done7++; }
       if(!t.done&&t.due&&t.due<TODAY) overdue++;
     });
+  });
+  loadW().forEach(w=>{
+    total++; if(w.done){ done++; if(w.completedAt&&w.completedAt>=ago7)done7++; }
+    if(!w.done&&w.deadline&&w.deadline<TODAY) overdue++;
   });
   const left=total-done, pct=total?Math.round(done/total*100):0;
   const pills=[
@@ -1442,24 +1515,26 @@ function renderWelcome() {
 ════════════════════════════════════════ */
 function renderRecent() {
   const list = document.getElementById("recentList");
-  const projects = loadP();
   const items = [];
-  projects.forEach(p=>{
-    (p.tasks||[]).forEach(t=>{
-      if(t.done&&t.doneAt) items.push({task:t,proj:p});
+  loadP().forEach(p=>{
+    projectTasks(p).forEach(t=>{
+      if(t.done&&t.doneAt) items.push({title:t.title,at:t.doneAt,label:p.name});
     });
   });
-  items.sort((a,b)=>b.task.doneAt-a.task.doneAt);
+  loadW().forEach(w=>{
+    if(w.done&&w.completedAt) items.push({title:w.title,at:w.completedAt,label:"Work"});
+  });
+  items.sort((a,b)=>b.at-a.at);
   const top=items.slice(0,5);
   if(!top.length){
     list.innerHTML=`<div style="opacity:.5;font-size:14px;padding:8px 0;">Complete tasks to see them here.</div>`;
     return;
   }
-  list.innerHTML=top.map(({task,proj})=>`
+  list.innerHTML=top.map(({title,at,label})=>`
     <div class="recent-item">
       <span class="recent-check">✓</span>
-      <span class="recent-title">${esc(task.title)}</span>
-      <span class="recent-proj">${esc(proj.name)} · ${relTime(task.doneAt)}</span>
+      <span class="recent-title">${esc(title)}</span>
+      <span class="recent-proj">${esc(label)} · ${relTime(at)}</span>
     </div>`).join("");
 }
 
@@ -1481,7 +1556,8 @@ function renderMonthCal() {
   const totalCells=Math.ceil((startOffset+daysInMonth)/7)*7;
 
   const dueCounts={};
-  loadP().forEach(p=>(p.tasks||[]).forEach(t=>{ if(t.due&&!t.done) dueCounts[t.due]=(dueCounts[t.due]||0)+1; }));
+  loadP().forEach(p=>projectTasks(p).forEach(t=>{ if(t.due&&!t.done) dueCounts[t.due]=(dueCounts[t.due]||0)+1; }));
+  loadW().forEach(w=>{ if(w.deadline&&!w.done) dueCounts[w.deadline]=(dueCounts[w.deadline]||0)+1; });
 
   grid.innerHTML="";
   for(let i=0;i<totalCells;i++){
@@ -1521,16 +1597,18 @@ document.getElementById("calTodayBtn").addEventListener("click",calGoToday);
 ════════════════════════════════════════ */
 function suggestFocus() {
   const items=[];
-  loadP().forEach(p=>(p.tasks||[]).forEach(t=>{ if(!t.done) items.push({p,t}); }));
+  loadP().forEach(p=>projectTasks(p).forEach(t=>{ if(!t.done) items.push({kind:"task",p,t,due:t.due}); }));
+  loadW().forEach(w=>{ if(!w.done) items.push({kind:"work",w,due:w.deadline}); });
   items.sort((a,b)=>{
-    const ad=a.t.due||"9999-99-99", bd=b.t.due||"9999-99-99";
+    const ad=a.due||"9999-99-99", bd=b.due||"9999-99-99";
     return ad.localeCompare(bd);
   });
   renderFocus(items.slice(0,3));
 }
 function suggestFocusForDay(ds) {
   const items=[];
-  loadP().forEach(p=>(p.tasks||[]).filter(t=>!t.done&&t.due===ds).forEach(t=>items.push({p,t})));
+  loadP().forEach(p=>projectTasks(p).filter(t=>!t.done&&t.due===ds).forEach(t=>items.push({kind:"task",p,t})));
+  loadW().forEach(w=>{ if(!w.done&&w.deadline===ds) items.push({kind:"work",w}); });
   renderFocus(items.slice(0,5));
 }
 function renderFocus(list) {
@@ -1543,111 +1621,184 @@ function renderFocus(list) {
      string -- an id from an imported JSON file isn't guaranteed to be
      JS-string-safe, so string-building a handler was a self-XSS risk. */
   box.innerHTML="";
-  list.forEach(({p,t})=>{
-    const od=t.due&&t.due<TODAY, isToday=t.due===TODAY;
-    const dl=t.due?(od?`⚠️ ${t.due}`:isToday?"📅 Today":`📅 ${t.due}`):"";
+  list.forEach(item=>{
+    const isWork=item.kind==="work";
+    const title=isWork?item.w.title:item.t.title;
+    const done=isWork?item.w.done:item.t.done;
+    const due=isWork?item.w.deadline:item.t.due;
+    const label=isWork?"Work":item.p.name;
+    const od=due&&due<TODAY, isToday=due===TODAY;
+    const dl=due?(od?`⚠️ ${due}`:isToday?"📅 Today":`📅 ${due}`):"";
     const row=document.createElement("div");
     row.className="focus-item";
     row.innerHTML=`
       <div class="fi-left">
-        <input type="checkbox" ${t.done?"checked":""}/>
-        <span class="fi-title${t.done?" done":""}">${esc(t.title)}</span>
+        <input type="checkbox" ${done?"checked":""}/>
+        <span class="fi-title${done?" done":""}">${esc(title)}</span>
       </div>
-      <span class="fi-badge">${esc(p.name)}${dl?" · "+dl:""}</span>`;
-    row.querySelector("input[type=checkbox]").addEventListener("change",e=>toggleTaskDone(p.id,t.id,e.target.checked));
+      <span class="fi-badge">${esc(label)}${dl?" · "+dl:""}</span>`;
+    row.querySelector("input[type=checkbox]").addEventListener("change",e=>{
+      if(isWork) toggleWorkDone(item.w.id,e.target.checked);
+      else toggleTaskDone(item.p.id,item.t.id,e.target.checked);
+    });
     box.appendChild(row);
   });
 }
 
 function toggleTaskDone(pid,tid,checked) {
   const p=_projects.find(x=>x.id===pid); if(!p)return;
-  const t=(p.tasks||[]).find(x=>x.id===tid); if(!t)return;
+  let t=null;
+  (p.phases||[]).forEach(ph=>{ const found=(ph.tasks||[]).find(x=>x.id===tid); if(found) t=found; });
+  if(!t)return;
   t.done=!!checked; t.doneAt=t.done?Date.now():null;
   refresh(); if(checked)toast("Task complete ✓","success");
-  updateProject(pid, { tasks: p.tasks }).then(ok=>{ if(!ok) toast("⚠ Couldn't save.","error"); });
+  updateProject(pid, { phases: p.phases }).then(ok=>{ if(!ok) toast("⚠ Couldn't save.","error"); });
+}
+function toggleWorkDone(wid,checked) {
+  const w=_workItems.find(x=>x.id===wid); if(!w)return;
+  w.done=!!checked; w.completedAt=w.done?Date.now():null;
+  refresh(); if(checked)toast("Work complete ✓","success");
+  updateWorkItem(wid, { done:w.done, completedAt:w.completedAt }).then(ok=>{ if(!ok) toast("⚠ Couldn't save.","error"); });
 }
 
 /* ════════════════════════════════════════
    PROJECTS
 ════════════════════════════════════════ */
-let activeFilter="all", searchQ="", sortBy="recent";
+let activeFilter="all", searchQ="", sortBy="recent", typeFilter="all";
 
 document.getElementById("searchInput").addEventListener("input",e=>{searchQ=e.target.value.toLowerCase();renderProjects();});
 document.getElementById("sortSel").addEventListener("change",e=>{sortBy=e.target.value;renderProjects();});
-document.querySelectorAll(".fbtn").forEach(b=>b.addEventListener("click",()=>{
+document.querySelectorAll(".fbtn[data-f]").forEach(b=>b.addEventListener("click",()=>{
   activeFilter=b.dataset.f;
-  document.querySelectorAll(".fbtn").forEach(x=>x.classList.toggle("on",x.dataset.f===activeFilter));
+  document.querySelectorAll(".fbtn[data-f]").forEach(x=>x.classList.toggle("on",x.dataset.f===activeFilter));
+  renderProjects();
+}));
+document.querySelectorAll(".tfbtn").forEach(b=>b.addEventListener("click",()=>{
+  typeFilter=b.dataset.tf;
+  document.querySelectorAll(".tfbtn").forEach(x=>x.classList.toggle("on",x.dataset.tf===typeFilter));
   renderProjects();
 }));
 
 function accentHue(name){ let h=0; for(let c of name) h=(h*31+c.charCodeAt(0))%360; return h; }
+function workStatus(w){ return w.done?"done":"not-started"; }
 
+/* ════════════════════════════════════════
+   WORKFLOW -- unified Work items + Projects
+════════════════════════════════════════ */
 function renderProjects() {
   const grid=document.getElementById("projGrid"); grid.innerHTML="";
-  let projects=loadP();
 
-  // Filter
-  projects=projects.filter(p=>{
-    if(activeFilter==="pinned") return !!p.pinned;
-    if(activeFilter!=="all"&&computeStatus(p)!==activeFilter) return false;
-    if(searchQ&&!p.name.toLowerCase().includes(searchQ)&&!(p.description||"").toLowerCase().includes(searchQ)) return false;
-    if(calActive) return (p.tasks||[]).some(t=>t.due===calActive&&!t.done);
+  let items=[];
+  if(typeFilter!=="work")    loadP().forEach(p=>items.push({kind:"project",data:p}));
+  if(typeFilter!=="project") loadW().forEach(w=>items.push({kind:"work",data:w}));
+
+  items=items.filter(it=>{
+    const isProj=it.kind==="project", d=it.data;
+    const status=isProj?computeStatus(d):workStatus(d);
+    const name=isProj?d.name:d.title;
+    const haystack=isProj?(d.description||""):(d.notes||"");
+    if(activeFilter==="pinned") return isProj && !!d.pinned;
+    if(activeFilter!=="all" && status!==activeFilter) return false;
+    if(searchQ && !name.toLowerCase().includes(searchQ) && !haystack.toLowerCase().includes(searchQ)) return false;
+    if(calActive) return isProj ? projectTasks(d).some(t=>t.due===calActive&&!t.done) : (d.deadline===calActive && !d.done);
     return true;
   });
 
-  // Sort
-  if(sortBy==="name") projects.sort((a,b)=>a.name.localeCompare(b.name));
-  else if(sortBy==="completion") projects.sort((a,b)=>completion(b).pct-completion(a).pct);
-  else if(sortBy==="status"){ const o={"in-progress":0,"not-started":1,"done":2}; projects.sort((a,b)=>(o[computeStatus(a)]||0)-(o[computeStatus(b)]||0)); }
-  else if(sortBy==="pinned") projects.sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0));
+  const nameOf=it=>it.kind==="project"?it.data.name:it.data.title;
+  const deadlineOf=it=>it.data.deadline;
+  const pctOf=it=>it.kind==="project"?completion(it.data).pct:(it.data.done?100:0);
+  const statusOf=it=>it.kind==="project"?computeStatus(it.data):workStatus(it.data);
+  const pinnedOf=it=>it.kind==="project"&&!!it.data.pinned;
+  const createdOf=it=>it.data.createdAt||0;
 
-  if(!projects.length){
-    grid.innerHTML=`<div class="empty-grid"><div class="ei">${searchQ?"🔍":"📁"}</div><p>${searchQ?"No matching projects":"No projects yet"}</p><small>${searchQ?"Try a different search.":"Click '+ Add' to create your first project."}</small></div>`;
+  if(sortBy==="name") items.sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
+  else if(sortBy==="completion") items.sort((a,b)=>pctOf(b)-pctOf(a));
+  else if(sortBy==="status"){ const o={"in-progress":0,"not-started":1,"done":2}; items.sort((a,b)=>(o[statusOf(a)]||0)-(o[statusOf(b)]||0)); }
+  else if(sortBy==="pinned") items.sort((a,b)=>(pinnedOf(b)?1:0)-(pinnedOf(a)?1:0));
+  else if(sortBy==="deadline") items.sort((a,b)=>{
+    const ad=deadlineOf(a), bd=deadlineOf(b);
+    if(!ad&&!bd) return createdOf(b)-createdOf(a);
+    if(!ad) return 1; if(!bd) return -1;
+    return ad.localeCompare(bd);
+  });
+  else items.sort((a,b)=>createdOf(b)-createdOf(a));
+
+  if(!items.length){
+    grid.innerHTML=`<div class="empty-grid"><div class="ei">${searchQ?"🔍":"🗂"}</div><p>${searchQ?"No matching items":"Nothing here yet"}</p><small>${searchQ?"Try a different search.":"Click '+ Work' or '+ Project' to get started."}</small></div>`;
     return;
   }
 
-  const allProjects=loadP();
-  projects.forEach(p=>{
-    const ri=allProjects.findIndex(x=>x.id===p.id);
-    const st=computeStatus(p);
-    const {total,done,left,pct}=completion(p);
-    const hue=accentHue(p.name);
+  items.forEach(it=>grid.appendChild(it.kind==="project"?buildProjectCard(it.data):buildWorkCard(it.data)));
+}
 
-    // Deadline display
-    let deadlineHTML="";
-    if(p.deadline){
-      const isOv=p.deadline<TODAY;
-      deadlineHTML=`<div class="card-deadline${isOv?" overdue":""}">${isOv?"⚠️ Overdue deadline":"📅 Deadline"}: ${p.deadline}</div>`;
-    }
-
-    const card=document.createElement("div");
-    card.className="card";
-    card.innerHTML=`
-      <div class="card-accent" style="background:radial-gradient(closest-side,hsla(${hue},80%,65%,.32),transparent)"></div>
-      <h3>
-        ${p.pinned?'<span class="pin-indicator">📌</span>':""}
-        ${esc(p.name)}
-      </h3>
-      ${p.description?`<div class="card-desc">${esc(p.description)}</div>`:""}
-      <span class="badge ${st==="done"?"b-done":st==="in-progress"?"b-ip":"b-ns"}">${statusLabel(st)}</span>
-      <div class="card-meta">${total} task${total!==1?"s":""} · ${done} done · ${left} left</div>
-      <div class="progress"><div class="progress-bar" style="width:${pct}%"></div></div>
-      ${deadlineHTML}
-      <div class="card-actions">
-        <span class="cact" data-a="rename">✏ Edit</span>
-        <span class="cact del" data-a="delete">🗑 Delete</span>
-        <span class="cact pin-btn" data-a="pin">${p.pinned?"📌 Unpin":"📌 Pin"}</span>
-      </div>`;
-
-    card.addEventListener("click",e=>{
-      const a=e.target.dataset.a;
-      if(a==="rename"){e.stopPropagation();openEditProjectModal(ri);return;}
-      if(a==="delete"){e.stopPropagation();deleteProject(ri);return;}
-      if(a==="pin"){e.stopPropagation();togglePin(ri);return;}
-      location.href=`project.html?id=${p.id}`;
-    });
-    grid.appendChild(card);
+function buildProjectCard(p){
+  const ri=_projects.findIndex(x=>x.id===p.id);
+  const st=computeStatus(p);
+  const {total,done,left,pct}=completion(p);
+  const hue=accentHue(p.name);
+  let deadlineHTML="";
+  if(p.deadline){
+    const isOv=p.deadline<TODAY;
+    deadlineHTML=`<div class="card-deadline${isOv?" overdue":""}">${isOv?"⚠️ Overdue deadline":"📅 Deadline"}: ${p.deadline}</div>`;
+  }
+  const card=document.createElement("div");
+  card.className="card";
+  card.innerHTML=`
+    <div class="card-accent" style="background:radial-gradient(closest-side,hsla(${hue},80%,65%,.32),transparent)"></div>
+    <h3>
+      <span class="kind-chip">📁 PROJECT</span>
+      ${p.pinned?'<span class="pin-indicator">📌</span>':""}
+      ${esc(p.name)}
+    </h3>
+    ${p.description?`<div class="card-desc">${esc(p.description)}</div>`:""}
+    <span class="badge ${st==="done"?"b-done":st==="in-progress"?"b-ip":"b-ns"}">${statusLabel(st)}</span>
+    <div class="card-meta">${total} task${total!==1?"s":""} · ${done} done · ${left} left</div>
+    <div class="progress"><div class="progress-bar" style="width:${pct}%"></div></div>
+    ${deadlineHTML}
+    <div class="card-actions">
+      <span class="cact" data-a="rename">✏ Edit</span>
+      <span class="cact del" data-a="delete">🗑 Delete</span>
+      <span class="cact pin-btn" data-a="pin">${p.pinned?"📌 Unpin":"📌 Pin"}</span>
+    </div>`;
+  card.addEventListener("click",e=>{
+    const a=e.target.dataset.a;
+    if(a==="rename"){e.stopPropagation();openEditProjectModal(ri);return;}
+    if(a==="delete"){e.stopPropagation();deleteProject(ri);return;}
+    if(a==="pin"){e.stopPropagation();togglePin(ri);return;}
+    location.href=`project.html?id=${p.id}`;
   });
+  return card;
+}
+
+function buildWorkCard(w){
+  const ri=_workItems.findIndex(x=>x.id===w.id);
+  let deadlineHTML="";
+  if(w.deadline){
+    const isOv=!w.done&&w.deadline<TODAY;
+    deadlineHTML=`<div class="card-deadline${isOv?" overdue":""}">${isOv?"⚠️ Overdue":"📅 Deadline"}: ${w.deadline}</div>`;
+  }
+  const pri=w.priority||"med";
+  const priLabel={high:"🔴 High",med:"⚡ Med",low:"🟢 Low"}[pri];
+  const card=document.createElement("div");
+  card.className="card";
+  card.innerHTML=`
+    <h3><span class="kind-chip">📝 WORK</span>${esc(w.title)}</h3>
+    ${w.notes?`<div class="card-desc">${esc(w.notes)}</div>`:""}
+    <span class="badge ${w.done?"b-done":"b-ns"}">${w.done?"Done":"Not Started"}</span>
+    <div class="card-meta">${priLabel}</div>
+    ${deadlineHTML}
+    <div class="card-actions">
+      <span class="cact" data-a="toggle">${w.done?"↺ Reopen":"✓ Mark done"}</span>
+      <span class="cact" data-a="edit">✏ Edit</span>
+      <span class="cact del" data-a="delete">🗑 Delete</span>
+    </div>`;
+  card.addEventListener("click",e=>{
+    const a=e.target.dataset.a;
+    if(a==="toggle"){e.stopPropagation();toggleWorkDone(w.id,!w.done);return;}
+    if(a==="edit"){e.stopPropagation();openEditWorkModal(ri);return;}
+    if(a==="delete"){e.stopPropagation();deleteWorkItem(ri);return;}
+  });
+  return card;
 }
 
 /* ════════════════════════════════════════
@@ -1702,6 +1853,64 @@ function togglePin(idx){
 }
 
 /* ════════════════════════════════════════
+   WORK ITEM MUTATIONS
+════════════════════════════════════════ */
+function openNewWorkModal(){
+  document.getElementById("nwTitle").value="";
+  document.getElementById("nwNotes").value="";
+  document.getElementById("nwDeadline").value="";
+  document.getElementById("nwPriority").value="med";
+  openModal("newWorkModal");
+  setTimeout(()=>document.getElementById("nwTitle").focus(),80);
+}
+async function saveNewWork(){
+  const title=document.getElementById("nwTitle").value.trim();
+  if(!title){toast("Enter a title.","warn");return;}
+  const notes=document.getElementById("nwNotes").value.trim();
+  const deadline=document.getElementById("nwDeadline").value||null;
+  const priority=document.getElementById("nwPriority").value;
+  const created=await createWorkItem({title,notes,deadline,priority});
+  if(!created){toast("⚠ Couldn't create.","error");return;}
+  _workItems.unshift(created);
+  closeModal("newWorkModal"); refresh(); toast("Work added ✓","success");
+}
+document.getElementById("nwTitle").addEventListener("keydown",e=>{ if(e.key==="Enter") saveNewWork(); });
+
+let _editingWorkIdx=null;
+function openEditWorkModal(idx){
+  const w=_workItems[idx]; if(!w)return;
+  _editingWorkIdx=idx;
+  document.getElementById("ewTitle").value=w.title;
+  document.getElementById("ewNotes").value=w.notes||"";
+  document.getElementById("ewDeadline").value=w.deadline||"";
+  document.getElementById("ewPriority").value=w.priority||"med";
+  openModal("editWorkModal");
+  setTimeout(()=>document.getElementById("ewTitle").focus(),80);
+}
+async function saveEditWork(){
+  const title=document.getElementById("ewTitle").value.trim();
+  if(!title){toast("Enter a title.","warn");return;}
+  const w=_workItems[_editingWorkIdx]; if(!w){closeModal("editWorkModal");return;}
+  w.title=title;
+  w.notes=document.getElementById("ewNotes").value.trim();
+  w.deadline=document.getElementById("ewDeadline").value||null;
+  w.priority=document.getElementById("ewPriority").value;
+  const ok=await updateWorkItem(w.id,{title:w.title,notes:w.notes,deadline:w.deadline,priority:w.priority});
+  closeModal("editWorkModal"); refresh();
+  toast(ok?"Work updated ✓":"⚠ Couldn't save.", ok?"success":"error");
+}
+document.getElementById("ewTitle").addEventListener("keydown",e=>{ if(e.key==="Enter") saveEditWork(); });
+
+function deleteWorkItem(idx){
+  const w=_workItems[idx];
+  conf("Delete work item?", `"${w.title}" will be permanently deleted.`, async () => {
+    const ok = await deleteWorkItemRemote(w.id);
+    if(!ok){ toast("⚠ Couldn't delete.","error"); return; }
+    _workItems.splice(idx,1); refresh(); toast("Work item deleted","info");
+  });
+}
+
+/* ════════════════════════════════════════
    CONFIRM MODAL (replaces native confirm())
 ════════════════════════════════════════ */
 function conf(title, msg, onYes) {
@@ -1732,10 +1941,12 @@ function saveQuickTask(){
   if(!title){toast("Enter a task title.","warn");return;}
   const p=_projects.find(x=>x.id===pid);
   if(!p){toast("Select a project.","warn");return;}
-  if(!Array.isArray(p.tasks))p.tasks=[];
-  p.tasks.push({id:uid(),title,done:false,due:document.getElementById("qt_due").value||null,priority:document.getElementById("qt_priority").value,doneAt:null});
+  if(!Array.isArray(p.phases))p.phases=[];
+  if(!p.phases.length) p.phases.push({id:uid(),title:"Tasks",order:0,tasks:[]});
+  p.phases[0].tasks=p.phases[0].tasks||[];
+  p.phases[0].tasks.push({id:uid(),title,done:false,due:document.getElementById("qt_due").value||null,priority:document.getElementById("qt_priority").value,doneAt:null});
   closeModal("quickTaskModal"); refresh(); toast("Task added ✓","success");
-  updateProject(pid, { tasks:p.tasks }).then(ok=>{ if(!ok) toast("⚠ Couldn't save.","error"); });
+  updateProject(pid, { phases:p.phases }).then(ok=>{ if(!ok) toast("⚠ Couldn't save.","error"); });
 }
 
 /* ════════════════════════════════════════
@@ -1779,17 +1990,18 @@ function deleteNote(idx){
 function renderActivityLog(){
   const list=document.getElementById("activityLogList");
   const items=[];
-  loadP().forEach(p=>(p.tasks||[]).forEach(t=>{ if(t.done&&t.doneAt) items.push({task:t,proj:p}); }));
-  items.sort((a,b)=>b.task.doneAt-a.task.doneAt);
+  loadP().forEach(p=>projectTasks(p).forEach(t=>{ if(t.done&&t.doneAt) items.push({title:t.title,at:t.doneAt,label:p.name}); }));
+  loadW().forEach(w=>{ if(w.done&&w.completedAt) items.push({title:w.title,at:w.completedAt,label:"Work"}); });
+  items.sort((a,b)=>b.at-a.at);
   if(!items.length){
     list.innerHTML=`<div style="opacity:.5;font-size:14px;padding:8px 0;">No activity yet. Complete tasks to build your log.</div>`;
     return;
   }
-  list.innerHTML=items.slice(0,50).map(({task,proj})=>`
+  list.innerHTML=items.slice(0,50).map(({title,at,label})=>`
     <div class="recent-item">
       <span class="recent-check">✓</span>
-      <span class="recent-title">${esc(task.title)}</span>
-      <span class="recent-proj">${esc(proj.name)} · ${new Date(task.doneAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>
+      <span class="recent-title">${esc(title)}</span>
+      <span class="recent-proj">${esc(label)} · ${new Date(at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>
     </div>`).join("");
 }
 
@@ -1803,7 +2015,8 @@ function renderHeatmap(){
   const now=new Date();
   for(let i=total-1;i>=0;i--){ const d=new Date(now); d.setDate(now.getDate()-i); days.push(d); }
   const counts={};
-  loadP().forEach(p=>(p.tasks||[]).forEach(t=>{ if(t.done&&t.doneAt){ const k=fd(new Date(t.doneAt)); counts[k]=(counts[k]||0)+1; } }));
+  loadP().forEach(p=>projectTasks(p).forEach(t=>{ if(t.done&&t.doneAt){ const k=fd(new Date(t.doneAt)); counts[k]=(counts[k]||0)+1; } }));
+  loadW().forEach(w=>{ if(w.done&&w.completedAt){ const k=fd(new Date(w.completedAt)); counts[k]=(counts[k]||0)+1; } });
   const max=Math.max(1,...Object.values(counts));
   days.forEach(d=>{
     const k=fd(d), v=counts[k]||0;
@@ -1956,6 +2169,7 @@ document.addEventListener("keydown",e=>{
   if(document.querySelector(".modal.open")) { if(e.key==="Escape") document.querySelectorAll(".modal.open").forEach(m=>m.classList.remove("open")); return; }
   switch(e.key){
     case "n": case "N": openNewProjectModal(); break;
+    case "w": case "W": openNewWorkModal(); break;
     case "t": case "T": openQuickTaskModal(); break;
     case "q": case "Q": openModal("noteModal"); break;
     case "/":           e.preventDefault(); document.getElementById("searchInput").focus(); break;
@@ -1988,7 +2202,7 @@ function updateHeroVisibility(){
 }
 async function checkFirstEntryFlag(){
   if(loadPref().seenFirstEntry) return;
-  const hasEntry = loadP().length>0 || loadN().length>0;
+  const hasEntry = loadP().length>0 || loadN().length>0 || loadW().length>0;
   if(hasEntry){
     await persistPrefs({seenFirstEntry:true});
     updateHeroVisibility();

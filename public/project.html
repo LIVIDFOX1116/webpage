@@ -164,6 +164,17 @@ select.fi option{background:var(--bg-base);}
 }
 .bbtn:hover{background:var(--g1);}
 
+/* Phase blocks (a Project is now phases[] -> tasks[], Phase 4) */
+.phase-block{margin-bottom:20px;}
+.phase-hdr{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.phase-title{font-family:"Poppins";font-size:14.5px;font-weight:700;cursor:pointer;border-radius:6px;padding:2px 5px;margin-left:-5px;}
+.phase-title:hover{background:rgba(255,255,255,.1);}
+.phase-title[contenteditable="true"]{outline:none;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);}
+.phase-progress{font-size:11.5px;opacity:.6;}
+.phase-del{margin-left:auto;cursor:pointer;opacity:.4;font-size:13px;padding:4px 7px;border-radius:6px;transition:.2s;}
+.phase-del:hover{opacity:1;background:rgba(255,80,80,.18);color:#ff8080;}
+.phase-add-row{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap;}
+
 /* Task cards */
 .task-grid{display:grid;gap:10px;}
 .task-card{
@@ -394,18 +405,12 @@ select.fi option{background:var(--bg-base);}
 
     <!-- ── TASKS ── -->
     <div>
-      <!-- Add task -->
+      <!-- Add phase -->
       <div class="add-card">
-        <div class="sec-lbl">➕ New Task</div>
+        <div class="sec-lbl">➕ New Phase</div>
         <div class="add-row">
-          <input type="text" class="fi fi-txt" id="taskIn" placeholder="Task title…" />
-          <input type="date" class="fi fi-date" id="taskDue" />
-          <select class="fi fi-pri" id="taskPri">
-            <option value="med">⚡ Medium</option>
-            <option value="high">🔴 High</option>
-            <option value="low">🟢 Low</option>
-          </select>
-          <button class="btn pri" onclick="addTask()">Add Task</button>
+          <input type="text" class="fi fi-txt" id="phaseIn" placeholder="Phase name, e.g. Design, Build, Launch…" style="flex:1;" />
+          <button class="btn pri" onclick="addPhase()">Add Phase</button>
         </div>
       </div>
 
@@ -528,9 +533,8 @@ const esc=s=>{const d=document.createElement("div");d.textContent=s;return d.inn
 
 /* ─── STATE (populated by initPage() once the session + project load) ─── */
 let AP=[];
-let P={id:null,name:"",tasks:[],references:[]};
+let P={id:null,name:"",phases:[],references:[]};
 let AF="all", RF="all";
-document.getElementById("taskDue").value=TODAY;
 
 /* ─── TOAST ─── */
 function toast(msg,type="info"){
@@ -554,8 +558,15 @@ function conf(title,msg,ok){
   document.getElementById("confNo").onclick=()=>closeModal("confModal");
 }
 
+/* ─── PHASES/TASKS HELPERS (Phase 4: Project = phases[] -> tasks[]) ─── */
+function allTasksFlat(){
+  const out=[];
+  (P.phases||[]).forEach((ph,pi)=>(ph.tasks||[]).forEach((t,ti)=>out.push({t,pi,ti})));
+  return out;
+}
+
 /* ─── STATUS ─── */
-function computeStatus(){const t=P.tasks;if(!t.length)return"not-started";return t.some(x=>!x.done)?"in-progress":"done";}
+function computeStatus(){const t=allTasksFlat().map(x=>x.t);if(!t.length)return"not-started";return t.some(x=>!x.done)?"in-progress":"done";}
 function refreshStatus(){
   const s=computeStatus(),el=document.getElementById("statusPill");
   const m={"in-progress":["sp-ip","In Progress"],"not-started":["sp-ns","Not Started"],"done":["sp-done","Done"]};
@@ -594,7 +605,7 @@ dw.addEventListener("click",()=>{
 
 /* ─── STATS ─── */
 function computeStats(){
-  const t=P.tasks,total=t.length,done=t.filter(x=>x.done).length;
+  const t=allTasksFlat().map(x=>x.t),total=t.length,done=t.filter(x=>x.done).length;
   const ov=t.filter(x=>!x.done&&x.due&&x.due<TODAY).length;
   return{total,done,left:total-done,ov,pct:total?Math.round(done/total*100):0};
 }
@@ -628,52 +639,83 @@ function dueLabel(due,done){
   if(due===TODAY)return"📅 Due today";
   return`📅 ${due}`;
 }
-function filtTasks(){
-  if(AF==="all")    return P.tasks;
-  if(AF==="active") return P.tasks.filter(t=>!t.done);
-  if(AF==="done")   return P.tasks.filter(t=>t.done);
-  if(AF==="overdue")return P.tasks.filter(t=>!t.done&&t.due&&t.due<TODAY);
-  return P.tasks;
+function filtPhaseTasks(tasks){
+  if(AF==="all")    return tasks;
+  if(AF==="active") return tasks.filter(t=>!t.done);
+  if(AF==="done")   return tasks.filter(t=>t.done);
+  if(AF==="overdue")return tasks.filter(t=>!t.done&&t.due&&t.due<TODAY);
+  return tasks;
 }
 
 function renderTasks(){
-  const grid=document.getElementById("taskGrid"),list=filtTasks();
-  if(!list.length){
-    const ei={done:"🎉",overdue:"✅",active:"📋",all:"📋"}[AF];
-    const msg={done:"No completed tasks yet",overdue:"No overdue tasks — great!",active:"No active tasks",all:"No tasks yet"}[AF];
-    grid.innerHTML=`<div class="empty"><div class="ei">${ei}</div><p>${msg}</p>${AF==="all"?"<small>Add your first task above to get started.</small>":""}</div>`;
+  const grid=document.getElementById("taskGrid");
+  const phases=P.phases||[];
+  grid.innerHTML="";
+  if(!phases.length){
+    grid.innerHTML=`<div class="empty"><div class="ei">🗂</div><p>No phases yet</p><small>Add a phase above — e.g. "Design", "Build", "Launch" — then add tasks inside it.</small></div>`;
     updateStats();return;
   }
-  grid.innerHTML="";
-  list.forEach(t=>{
-    const ri=P.tasks.indexOf(t),dc=dueClass(t.due,t.done),pc=t.priority||"med";
-    const card=document.createElement("div");
-    card.className=`task-card${t.done?" faded":""}`;
-    card.style.setProperty("--stripe",PC[pc]);
-    card.innerHTML=`
-      <input class="tcb" type="checkbox" ${t.done?"checked":""}/>
-      <div class="tbody">
-        <span class="ttitle${t.done?" done":""}">${esc(t.title)}</span>
-        <div class="tmeta">
-          ${t.due?`<span class="chip ${dc}">${dueLabel(t.due,t.done)}</span>`:""}
-          <span class="pchip">${PL[pc]}</span>
-        </div>
+  phases.forEach((ph,pi)=>{
+    const tasks=ph.tasks||[];
+    const done=tasks.filter(t=>t.done).length;
+    const shown=filtPhaseTasks(tasks);
+    const block=document.createElement("div");
+    block.className="phase-block";
+    block.innerHTML=`
+      <div class="phase-hdr">
+        <span class="phase-title" data-pi="${pi}" title="Click to rename">${esc(ph.title)}</span>
+        <span class="phase-progress">${done}/${tasks.length} done</span>
+        <span class="phase-del" data-pi="${pi}" title="Delete phase">🗑</span>
       </div>
-      <div class="tacts">
-        <span class="ta" data-a="edit">✏</span>
-        <span class="ta del" data-a="del">🗑</span>
+      <div class="task-grid" data-phase-tasks="${pi}"></div>
+      <div class="phase-add-row">
+        <input type="text" class="fi fi-txt" name="phaseTaskTitle" placeholder="Add a task to ${esc(ph.title)}…" data-phase-add="${pi}" style="flex:1;" />
+        <input type="date" class="fi fi-date" name="phaseTaskDue" data-phase-due="${pi}" />
+        <select class="fi fi-pri" name="phaseTaskPriority" data-phase-pri="${pi}">
+          <option value="med">⚡ Medium</option><option value="high">🔴 High</option><option value="low">🟢 Low</option>
+        </select>
+        <button class="btn pri" data-phase-submit="${pi}">Add</button>
       </div>`;
-    card.querySelector(".tcb").addEventListener("change",e=>toggleTask(ri,e.target.checked));
-    card.querySelector(".ttitle").addEventListener("click",()=>inlineEdit(card.querySelector(".ttitle"),ri));
-    card.querySelector("[data-a=edit]").addEventListener("click",()=>openEditTaskModal(ri));
-    card.querySelector("[data-a=del]").addEventListener("click",()=>delTask(ri));
-    grid.appendChild(card);
+    const taskGridEl=block.querySelector(`[data-phase-tasks="${pi}"]`);
+    if(!shown.length){
+      taskGridEl.innerHTML=`<div class="empty" style="padding:18px;"><small>${AF==="all"?"No tasks in this phase yet.":"No tasks match this filter."}</small></div>`;
+    } else {
+      shown.forEach(t=>{
+        const ti=tasks.indexOf(t),dc=dueClass(t.due,t.done),pc=t.priority||"med";
+        const card=document.createElement("div");
+        card.className=`task-card${t.done?" faded":""}`;
+        card.style.setProperty("--stripe",PC[pc]);
+        card.innerHTML=`
+          <input class="tcb" type="checkbox" ${t.done?"checked":""}/>
+          <div class="tbody">
+            <span class="ttitle${t.done?" done":""}">${esc(t.title)}</span>
+            <div class="tmeta">
+              ${t.due?`<span class="chip ${dc}">${dueLabel(t.due,t.done)}</span>`:""}
+              <span class="pchip">${PL[pc]}</span>
+            </div>
+          </div>
+          <div class="tacts">
+            <span class="ta" data-a="edit">✏</span>
+            <span class="ta del" data-a="del">🗑</span>
+          </div>`;
+        card.querySelector(".tcb").addEventListener("change",e=>toggleTask(pi,ti,e.target.checked));
+        card.querySelector(".ttitle").addEventListener("click",()=>inlineEdit(card.querySelector(".ttitle"),pi,ti));
+        card.querySelector("[data-a=edit]").addEventListener("click",()=>openEditTaskModal(pi,ti));
+        card.querySelector("[data-a=del]").addEventListener("click",()=>delTask(pi,ti));
+        taskGridEl.appendChild(card);
+      });
+    }
+    grid.appendChild(block);
   });
+  grid.querySelectorAll(".phase-title").forEach(el=>el.addEventListener("click",()=>inlinePhaseEdit(el,+el.dataset.pi)));
+  grid.querySelectorAll(".phase-del").forEach(el=>el.addEventListener("click",()=>delPhase(+el.dataset.pi)));
+  grid.querySelectorAll("[data-phase-submit]").forEach(el=>el.addEventListener("click",()=>addTaskToPhase(+el.dataset.phaseSubmit)));
+  grid.querySelectorAll("[data-phase-add]").forEach(el=>el.addEventListener("keydown",e=>{if(e.key==="Enter")addTaskToPhase(+el.dataset.phaseAdd);}));
   updateStats();
 }
 
-/* ─── INLINE EDIT ─── */
-function inlineEdit(el,idx){
+/* ─── INLINE EDIT (task title) ─── */
+function inlineEdit(el,pi,ti){
   if(el.contentEditable==="true")return;
   const orig=el.textContent;
   el.contentEditable="true";el.focus();
@@ -681,8 +723,8 @@ function inlineEdit(el,idx){
   function finish(save){
     el.contentEditable="false";
     if(save){const v=el.textContent.trim();if(v&&v!==orig){
-      P.tasks[idx].title=v;toast("Updated ✓","success");
-      updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+      P.phases[pi].tasks[ti].title=v;toast("Updated ✓","success");
+      updateProject(P.id,{phases:P.phases}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
     }else el.textContent=orig;}
     else el.textContent=orig;
     renderTasks();
@@ -692,11 +734,30 @@ function inlineEdit(el,idx){
   el.addEventListener("paste",e=>{e.preventDefault();document.execCommand("insertText",false,(e.clipboardData||window.clipboardData).getData("text"));});
 }
 
+/* ─── INLINE EDIT (phase title) ─── */
+function inlinePhaseEdit(el,pi){
+  if(el.contentEditable==="true")return;
+  const orig=el.textContent;
+  el.contentEditable="true";el.focus();
+  document.getSelection()?.selectAllChildren(el);document.getSelection()?.collapseToEnd();
+  function finish(save){
+    el.contentEditable="false";
+    if(save){const v=el.textContent.trim();if(v&&v!==orig){
+      P.phases[pi].title=v;toast("Phase renamed ✓","success");
+      updateProject(P.id,{phases:P.phases}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+    }else el.textContent=orig;}
+    else el.textContent=orig;
+    renderTasks();
+  }
+  el.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();finish(true);}if(e.key==="Escape"){e.preventDefault();finish(false);}},{once:true});
+  el.addEventListener("blur",()=>finish(true),{once:true});
+}
+
 /* ─── EDIT TASK MODAL (title + due + priority) ─── */
-let _editingTaskIdx=null;
-function openEditTaskModal(idx){
-  const t=P.tasks[idx]; if(!t)return;
-  _editingTaskIdx=idx;
+let _editingTaskLoc=null;
+function openEditTaskModal(pi,ti){
+  const t=P.phases[pi]?.tasks?.[ti]; if(!t)return;
+  _editingTaskLoc={pi,ti};
   document.getElementById("etTitle").value=t.title;
   document.getElementById("etDue").value=t.due||"";
   document.getElementById("etPriority").value=t.priority||"med";
@@ -706,52 +767,78 @@ function openEditTaskModal(idx){
 function saveEditTask(){
   const title=document.getElementById("etTitle").value.trim();
   if(!title){toast("Enter a task title.","warn");return;}
-  const t=P.tasks[_editingTaskIdx]; if(!t){closeModal("editTaskModal");return;}
+  const {pi,ti}=_editingTaskLoc||{};
+  const t=P.phases[pi]?.tasks?.[ti]; if(!t){closeModal("editTaskModal");return;}
   t.title=title;
   t.due=document.getElementById("etDue").value||null;
   t.priority=document.getElementById("etPriority").value;
   closeModal("editTaskModal");
   renderTasks();
   toast("Task updated ✓","success");
-  updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+  updateProject(P.id,{phases:P.phases}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
 }
 document.getElementById("etTitle").addEventListener("keydown",e=>{ if(e.key==="Enter") saveEditTask(); });
 
-/* ─── TASK MUTATIONS ─── */
-function addTask(){
-  const inp=document.getElementById("taskIn"),v=inp.value.trim();
-  if(!v){toast("Enter a task title.","warn");inp.focus();return;}
-  P.tasks.push({id:uid(),title:v,done:false,due:document.getElementById("taskDue").value||null,priority:document.getElementById("taskPri").value,doneAt:null});
-  inp.value="";renderTasks();toast("Task added ✓","success");
-  updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+/* ─── PHASE MUTATIONS ─── */
+function addPhase(){
+  const inp=document.getElementById("phaseIn"),v=inp.value.trim();
+  if(!v){toast("Enter a phase name.","warn");inp.focus();return;}
+  P.phases=P.phases||[];
+  P.phases.push({id:uid(),title:v,order:P.phases.length,tasks:[]});
+  inp.value="";renderTasks();toast("Phase added ✓","success");
+  updateProject(P.id,{phases:P.phases}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
 }
-document.getElementById("taskIn").addEventListener("keydown",e=>{if(e.key==="Enter")addTask();});
+document.getElementById("phaseIn").addEventListener("keydown",e=>{if(e.key==="Enter")addPhase();});
 
-function toggleTask(idx,checked){
-  P.tasks[idx].done=checked;P.tasks[idx].doneAt=checked?Date.now():null;
+function delPhase(pi){
+  const ph=P.phases[pi]; const n=(ph.tasks||[]).length;
+  conf("Delete phase?",`"${ph.title}"${n?` and its ${n} task(s)`:""} will be permanently removed.`,()=>{
+    P.phases.splice(pi,1);renderTasks();toast("Phase deleted","info");
+    updateProject(P.id,{phases:P.phases}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+  });
+}
+
+/* ─── TASK MUTATIONS ─── */
+function addTaskToPhase(pi){
+  const input=document.querySelector(`[data-phase-add="${pi}"]`);
+  const due=document.querySelector(`[data-phase-due="${pi}"]`);
+  const pri=document.querySelector(`[data-phase-pri="${pi}"]`);
+  const v=input.value.trim();
+  if(!v){toast("Enter a task title.","warn");input.focus();return;}
+  P.phases[pi].tasks=P.phases[pi].tasks||[];
+  P.phases[pi].tasks.push({id:uid(),title:v,done:false,due:due.value||null,priority:pri.value,doneAt:null});
+  renderTasks();toast("Task added ✓","success");
+  updateProject(P.id,{phases:P.phases}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+}
+
+function toggleTask(pi,ti,checked){
+  const t=P.phases[pi].tasks[ti];
+  t.done=checked;t.doneAt=checked?Date.now():null;
   renderTasks();
   if(checked){const{pct}=computeStats();toast(pct===100?"🎉 Project complete! Amazing!":"Task complete ✓","success");}
-  updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+  updateProject(P.id,{phases:P.phases}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
 }
-function delTask(idx){
-  conf("Delete task?",`"${P.tasks[idx].title}" will be permanently removed.`,()=>{
-    P.tasks.splice(idx,1);renderTasks();toast("Task deleted","info");
-    updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+function delTask(pi,ti){
+  const t=P.phases[pi].tasks[ti];
+  conf("Delete task?",`"${t.title}" will be permanently removed.`,()=>{
+    P.phases[pi].tasks.splice(ti,1);renderTasks();toast("Task deleted","info");
+    updateProject(P.id,{phases:P.phases}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
   });
 }
 function markAllDone(){
-  const n=P.tasks.filter(t=>!t.done).length;
-  if(!n){toast("All tasks already done!","info");return;}
-  P.tasks.forEach(t=>{if(!t.done){t.done=true;t.doneAt=Date.now();}});
-  renderTasks();toast(`✓ ${n} tasks done`,"success");
-  updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+  const pending=allTasksFlat().filter(x=>!x.t.done);
+  if(!pending.length){toast("All tasks already done!","info");return;}
+  pending.forEach(({t})=>{t.done=true;t.doneAt=Date.now();});
+  renderTasks();toast(`✓ ${pending.length} tasks done`,"success");
+  updateProject(P.id,{phases:P.phases}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
 }
 function clearDone(){
-  const n=P.tasks.filter(t=>t.done).length;
+  const n=allTasksFlat().filter(x=>x.t.done).length;
   if(!n){toast("No completed tasks.","info");return;}
   conf("Clear completed tasks?",`${n} completed task(s) will be permanently removed.`,()=>{
-    P.tasks=P.tasks.filter(t=>!t.done);renderTasks();toast(`Cleared ${n} tasks`,"info");
-    updateProject(P.id,{tasks:P.tasks}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
+    P.phases.forEach(ph=>{ph.tasks=(ph.tasks||[]).filter(t=>!t.done);});
+    renderTasks();toast(`Cleared ${n} tasks`,"info");
+    updateProject(P.id,{phases:P.phases}).then(ok=>{if(!ok)toast("⚠ Couldn't save.","error");});
   });
 }
 document.querySelectorAll(".ftab").forEach(b=>{
@@ -938,7 +1025,7 @@ async function initPage(){
     return;
   }
   P = found;
-  if(!Array.isArray(P.tasks))      P.tasks=[];
+  if(!Array.isArray(P.phases))     P.phases=[];
   if(!Array.isArray(P.references)) P.references=[];
 
   document.getElementById("projTitle").textContent=P.name;

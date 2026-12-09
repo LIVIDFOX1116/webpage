@@ -89,6 +89,11 @@ function completion(tasks) {
   const total = tasks.length, done = tasks.filter(t => t.done).length;
   return { total, done, left: total - done, pct: total ? Math.round((done / total) * 100) : 0 };
 }
+/** Projects are now multi-phase (Phase 4) -- tasks live inside
+ *  phases[].tasks, not directly on the project. */
+function allTasks(p) {
+  return (p.phases || []).flatMap(ph => ph.tasks || []);
+}
 
 async function fetchProjects() {
   const data = await api("/api/projects");
@@ -115,25 +120,32 @@ function findProject(projects, query) {
   throw new Error(`No project found matching "${query}". Your projects: ${names}`);
 }
 
-/** Find one task within a project's tasks array by title (case-insensitive
- *  exact, then substring). Same disambiguation behavior as findProject. */
-function findTaskIndex(tasks, query) {
+/** Find one task across a project's phases by title (case-insensitive
+ *  exact, then substring). Same disambiguation behavior as findProject.
+ *  Returns {phaseIndex, taskIndex} so the caller can mutate phases[]
+ *  in place and PUT the whole array back. */
+function findTaskLocation(project, query) {
   if (!query) throw new Error("Which task? Please provide a task title.");
+  const phases = project.phases || [];
   const q = query.trim().toLowerCase();
   const exact = [];
   const partial = [];
-  tasks.forEach((t, i) => {
-    const title = t.title.toLowerCase();
-    if (title === q) exact.push(i);
-    else if (title.includes(q)) partial.push(i);
+  const allTitles = [];
+  phases.forEach((ph, pi) => {
+    (ph.tasks || []).forEach((t, ti) => {
+      allTitles.push(t.title);
+      const title = t.title.toLowerCase();
+      if (title === q) exact.push({ phaseIndex: pi, taskIndex: ti });
+      else if (title.includes(q)) partial.push({ phaseIndex: pi, taskIndex: ti });
+    });
   });
   const candidates = exact.length ? exact : partial;
   if (candidates.length === 1) return candidates[0];
   if (candidates.length > 1) {
-    const titles = candidates.map(i => `"${tasks[i].title}"`).join(", ");
+    const titles = candidates.map(c => `"${phases[c.phaseIndex].tasks[c.taskIndex].title}"`).join(", ");
     throw new Error(`Multiple tasks match "${query}": ${titles}. Be more specific.`);
   }
-  const titles = tasks.map(t => `"${t.title}"`).join(", ") || "(no tasks in this project)";
+  const titles = allTitles.map(t => `"${t}"`).join(", ") || "(no tasks in this project)";
   throw new Error(`No task found matching "${query}". Tasks in this project: ${titles}`);
 }
 
@@ -155,7 +167,7 @@ server.tool(
   async () => {
     const projects = await fetchProjects();
     const result = projects.map(p => {
-      const tasks = p.tasks || [];
+      const tasks = allTasks(p);
       const c = completion(tasks);
       return {
         id: p.id, name: p.name, description: p.description,
@@ -180,7 +192,7 @@ server.tool(
     const t = today();
     const rows = [];
     for (const p of targets) {
-      for (const task of (p.tasks || [])) {
+      for (const task of allTasks(p)) {
         if (status === "active" && task.done) continue;
         if (status === "done" && !task.done) continue;
         if (status === "overdue" && (task.done || !task.due || task.due >= t)) continue;
@@ -207,9 +219,10 @@ server.tool(
     const projects = await fetchProjects();
     const p = findProject(projects, project);
     const newTask = { id: uid(), title, done: false, due: due || null, priority, doneAt: null };
-    const tasks = [...(p.tasks || []), newTask];
-    await api(`/api/projects/${p.id}`, { method: "PUT", body: { tasks } });
-    return text({ created: newTask, project: p.name });
+    const phases = (p.phases && p.phases.length) ? [...p.phases] : [{ id: uid(), title: "Tasks", order: 0, tasks: [] }];
+    phases[0] = { ...phases[0], tasks: [...(phases[0].tasks || []), newTask] };
+    await api(`/api/projects/${p.id}`, { method: "PUT", body: { phases } });
+    return text({ created: newTask, project: p.name, phase: phases[0].title });
   }
 );
 
@@ -226,14 +239,14 @@ server.tool(
   async ({ project, task, title, due, priority }) => {
     const projects = await fetchProjects();
     const p = findProject(projects, project);
-    const tasks = [...(p.tasks || [])];
-    const idx = findTaskIndex(tasks, task);
-    const updated = { ...tasks[idx] };
+    const { phaseIndex, taskIndex } = findTaskLocation(p, task);
+    const phases = p.phases.map(ph => ({ ...ph, tasks: [...(ph.tasks || [])] }));
+    const updated = { ...phases[phaseIndex].tasks[taskIndex] };
     if (title !== undefined) updated.title = title;
     if (due !== undefined) updated.due = due;
     if (priority !== undefined) updated.priority = priority;
-    tasks[idx] = updated;
-    await api(`/api/projects/${p.id}`, { method: "PUT", body: { tasks } });
+    phases[phaseIndex].tasks[taskIndex] = updated;
+    await api(`/api/projects/${p.id}`, { method: "PUT", body: { phases } });
     return text({ updated, project: p.name });
   }
 );
@@ -249,11 +262,11 @@ server.tool(
   async ({ project, task, done = true }) => {
     const projects = await fetchProjects();
     const p = findProject(projects, project);
-    const tasks = [...(p.tasks || [])];
-    const idx = findTaskIndex(tasks, task);
-    tasks[idx] = { ...tasks[idx], done, doneAt: done ? Date.now() : null };
-    await api(`/api/projects/${p.id}`, { method: "PUT", body: { tasks } });
-    return text({ task: tasks[idx].title, done, project: p.name });
+    const { phaseIndex, taskIndex } = findTaskLocation(p, task);
+    const phases = p.phases.map(ph => ({ ...ph, tasks: [...(ph.tasks || [])] }));
+    phases[phaseIndex].tasks[taskIndex] = { ...phases[phaseIndex].tasks[taskIndex], done, doneAt: done ? Date.now() : null };
+    await api(`/api/projects/${p.id}`, { method: "PUT", body: { phases } });
+    return text({ task: phases[phaseIndex].tasks[taskIndex].title, done, project: p.name });
   }
 );
 
@@ -292,7 +305,7 @@ server.tool(
     const recentlyCompleted = [];
 
     for (const p of projects) {
-      const tasks = p.tasks || [];
+      const tasks = allTasks(p);
       const c = completion(tasks);
       totalTasks += c.total; doneTasks += c.done;
       overdue += tasks.filter(x => !x.done && x.due && x.due < t).length;

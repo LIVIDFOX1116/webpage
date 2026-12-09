@@ -23,6 +23,35 @@ const app = express();
 app.use(express.json());
 app.use(express.static(PUBLIC_DIR));
 
+/* ─── WORKFLOW MIGRATION ───
+   Phase 4 moved Projects from a flat `tasks` array to `phases: [{id,
+   title, order, tasks}]`, and introduced the standalone `WorkItem`
+   type. Anything created before this still has the old flat shape
+   (no `type` field) -- convert it in place, putting its tasks into a
+   single default "Tasks" phase so nothing is lost. */
+function migrateLegacyProject(p) {
+  if (p.type === "project") return p;
+  const phases = (p.tasks && p.tasks.length)
+    ? [{ id: newId(), title: "Tasks", order: 0, tasks: p.tasks }]
+    : [];
+  return {
+    id: p.id, type: "project", name: p.name, description: p.description || "",
+    deadline: p.deadline || null, pinned: !!p.pinned,
+    phases, references: p.references || [], createdAt: p.createdAt || Date.now(),
+  };
+}
+async function runMigrations() {
+  await withDb(async (db) => {
+    for (const uid of Object.keys(db.projects || {})) {
+      db.projects[uid] = (db.projects[uid] || []).map(migrateLegacyProject);
+    }
+    db.workItems = db.workItems || {};
+    for (const uid of Object.keys(db.users || {})) {
+      if (!db.workItems[uid]) db.workItems[uid] = [];
+    }
+  });
+}
+
 /* ─── AUTH HELPERS ─── */
 function userPublic(u) {
   return { id: u.id, email: u.email, displayName: u.displayName, prefs: u.prefs || {} };
@@ -63,6 +92,8 @@ app.post("/api/auth/signup", async (req, res) => {
     db.users[id] = user;
     db.projects[id] = [];
     db.notes[id] = [];
+    db.workItems = db.workItems || {};
+    db.workItems[id] = [];
     const token = newToken();
     db.sessions[token] = { userId: id, createdAt: Date.now() };
     return { token, user: userPublic(user) };
@@ -108,7 +139,7 @@ app.patch("/api/me", requireAuth, async (req, res) => {
   res.json({ user: userPublic(updated) });
 });
 
-/* ─── PROJECTS ─── */
+/* ─── PROJECTS (type:"project", multi-phase) ─── */
 app.get("/api/projects", requireAuth, async (req, res) => {
   const db = await readDb();
   res.json({ projects: db.projects[req.user.id] || [] });
@@ -119,8 +150,8 @@ app.post("/api/projects", requireAuth, async (req, res) => {
   if (!name || !name.trim()) return res.status(400).json({ error: "Project name is required." });
   const project = await withDb(async (db) => {
     const p = {
-      id: newId(), name: name.trim(), description: description || "",
-      deadline: deadline || null, pinned: false, tasks: [], references: [],
+      id: newId(), type: "project", name: name.trim(), description: description || "",
+      deadline: deadline || null, pinned: false, phases: [], references: [],
       createdAt: Date.now(),
     };
     db.projects[req.user.id] = db.projects[req.user.id] || [];
@@ -136,7 +167,7 @@ app.put("/api/projects/:id", requireAuth, async (req, res) => {
     const p = list.find(x => x.id === req.params.id);
     if (!p) return false;
     const patch = req.body || {};
-    for (const key of ["name", "description", "deadline", "pinned", "tasks", "references"]) {
+    for (const key of ["name", "description", "deadline", "pinned", "phases", "references"]) {
       if (key in patch) p[key] = patch[key];
     }
     return true;
@@ -152,20 +183,85 @@ app.delete("/api/projects/:id", requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
-/* Bulk replace -- used by Export/Import and "Clear all data" */
+/* Bulk replace -- used by Export/Import and "Clear all data". Runs
+   imported rows through the same legacy migration, so restoring an
+   old export still lands in the current (phases) shape. */
 app.put("/api/projects", requireAuth, async (req, res) => {
   const incoming = Array.isArray((req.body || {}).projects) ? req.body.projects : [];
   const projects = await withDb(async (db) => {
-    const fresh = incoming.map(p => ({
-      id: newId(), name: p.name, description: p.description || "",
-      deadline: p.deadline || null, pinned: !!p.pinned,
-      tasks: p.tasks || [], references: p.references || [],
-      createdAt: Date.now(),
-    }));
+    const fresh = incoming.map(p => {
+      const m = migrateLegacyProject(p);
+      return {
+        id: newId(), type: "project", name: m.name, description: m.description || "",
+        deadline: m.deadline || null, pinned: !!m.pinned,
+        phases: m.phases || [], references: m.references || [],
+        createdAt: Date.now(),
+      };
+    });
     db.projects[req.user.id] = fresh;
     return fresh;
   });
   res.json({ projects });
+});
+
+/* ─── WORK ITEMS (type:"work", standalone chores/tasks) ─── */
+app.get("/api/work-items", requireAuth, async (req, res) => {
+  const db = await readDb();
+  res.json({ workItems: (db.workItems || {})[req.user.id] || [] });
+});
+
+app.post("/api/work-items", requireAuth, async (req, res) => {
+  const { title, notes, deadline, priority } = req.body || {};
+  if (!title || !title.trim()) return res.status(400).json({ error: "Title is required." });
+  const item = await withDb(async (db) => {
+    const w = {
+      id: newId(), type: "work", title: title.trim(), notes: notes || "",
+      deadline: deadline || null, priority: priority || "med",
+      done: false, completedAt: null, createdAt: Date.now(),
+    };
+    db.workItems = db.workItems || {};
+    db.workItems[req.user.id] = db.workItems[req.user.id] || [];
+    db.workItems[req.user.id].unshift(w);
+    return w;
+  });
+  res.json({ workItem: item });
+});
+
+app.put("/api/work-items/:id", requireAuth, async (req, res) => {
+  const ok = await withDb(async (db) => {
+    const list = (db.workItems || {})[req.user.id] || [];
+    const w = list.find(x => x.id === req.params.id);
+    if (!w) return false;
+    const patch = req.body || {};
+    for (const key of ["title", "notes", "deadline", "priority", "done", "completedAt"]) {
+      if (key in patch) w[key] = patch[key];
+    }
+    return true;
+  });
+  if (!ok) return res.status(404).json({ error: "Work item not found." });
+  res.json({ ok: true });
+});
+
+app.delete("/api/work-items/:id", requireAuth, async (req, res) => {
+  await withDb(async (db) => {
+    db.workItems[req.user.id] = (db.workItems[req.user.id] || []).filter(x => x.id !== req.params.id);
+  });
+  res.json({ ok: true });
+});
+
+app.put("/api/work-items", requireAuth, async (req, res) => {
+  const incoming = Array.isArray((req.body || {}).workItems) ? req.body.workItems : [];
+  const workItems = await withDb(async (db) => {
+    const fresh = incoming.map(w => ({
+      id: newId(), type: "work", title: w.title, notes: w.notes || "",
+      deadline: w.deadline || null, priority: w.priority || "med",
+      done: !!w.done, completedAt: w.completedAt || null, createdAt: Date.now(),
+    }));
+    db.workItems = db.workItems || {};
+    db.workItems[req.user.id] = fresh;
+    return fresh;
+  });
+  res.json({ workItems });
 });
 
 /* ─── NOTES ─── */
@@ -205,6 +301,8 @@ app.put("/api/notes", requireAuth, async (req, res) => {
 
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 
-app.listen(PORT, () => {
-  console.log(`TIMELINE running at http://localhost:${PORT}`);
+runMigrations().then(() => {
+  app.listen(PORT, () => {
+    console.log(`TIMELINE running at http://localhost:${PORT}`);
+  });
 });
