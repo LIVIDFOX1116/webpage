@@ -117,6 +117,42 @@ async function replaceAllWorkItems(workItems) {
   return ok ? data.workItems : [];
 }
 
+/* ─── AI ASSISTANT ─── */
+async function getAiConfig() {
+  const { ok, data } = await api("/api/ai/config");
+  return ok ? data : null;
+}
+async function setAiConfig(provider, model) {
+  const { ok, data } = await api("/api/ai/config", { method: "PATCH", body: { provider, model } });
+  return ok ? data : null;
+}
+async function testAiConnection() {
+  const { data } = await api("/api/ai/test");
+  return data;
+}
+async function sendChatMessage(message, history) {
+  const { ok, data } = await api("/api/chat", { method: "POST", body: { message, history } });
+  return ok ? { text: data.text } : { error: data.error || "Something went wrong." };
+}
+
+/* ─── AI MEMORY ("What the AI knows about me") ─── */
+async function listMemory() {
+  const { ok, data } = await api("/api/memory");
+  return ok ? data.memory : [];
+}
+async function createMemory(text) {
+  const { ok, data } = await api("/api/memory", { method: "POST", body: { text } });
+  return ok ? data.memory : null;
+}
+async function deleteMemoryRemote(id) {
+  const { ok } = await api(`/api/memory/${id}`, { method: "DELETE" });
+  return ok;
+}
+async function clearAllMemory() {
+  const { ok } = await api("/api/memory", { method: "DELETE" });
+  return ok;
+}
+
 /* ─── NOTES ─── */
 async function listNotes() {
   const { ok, data } = await api("/api/notes");
