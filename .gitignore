@@ -23,3 +23,6 @@ emissions.csv
 
 # Personal profile for TIVI (local only)
 tivi/USER.md
+
+# TIVI test harness output (full model replies)
+scripts/test-results/

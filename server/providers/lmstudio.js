@@ -6,6 +6,8 @@
    Unified interface: chat({ model, systemPrompt, messages, baseUrl })
    -> { text } or { error }
 ════════════════════════════════════════ */
+import { withOpenAIAttachments, isNoVisionError } from "../attachments.js";
+
 const DEFAULT_BASE = "http://localhost:1234/v1";
 
 const NOT_RUNNING = (base) =>
@@ -26,7 +28,64 @@ function stripThinking(text) {
   return (text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "").trim();
 }
 
-export async function chat({ model, systemPrompt, messages, baseUrl }) {
+// Local models usually run with a ~16k context and TIVI's prompt uses ~7k
+// tokens, so cap inlined document text at roughly 5k tokens.
+const DOC_CHAR_BUDGET = 20000;
+
+// Cap the reply so a model that keeps "thinking" can't eat the whole context.
+const MAX_TOKENS = Number(process.env.LMSTUDIO_MAX_TOKENS) || 3000;
+const RETRY_MAX_TOKENS = 2000;
+
+/* One non-streaming request. Only message.content is read: if LM Studio
+   splits reasoning into message.reasoning_content, that is ignored. */
+async function complete(base, model, messages, maxTokens) {
+  let res;
+  try {
+    res = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0.4,
+        max_tokens: maxTokens,
+        // LM Studio switches a model's thinking off with reasoning_effort
+        // "none" (tested with qwen3.5-9b: 0 reasoning tokens). It ignores
+        // chat_template_kwargs; that is kept for servers that honor it.
+        reasoning_effort: "none",
+        chat_template_kwargs: { enable_thinking: false },
+        stream: false,
+      }),
+    });
+  } catch {
+    return { error: "network", network: true };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return { error: data.error?.message || data.error || `LM Studio request failed (${res.status}).` };
+  const choice = data.choices?.[0] || {};
+  return { text: stripThinking(choice.message?.content), finish: choice.finish_reason };
+}
+
+/* Qwen's soft switch: "/no_think" at the end of the last user message. */
+function withNoThink(messages) {
+  const out = messages.slice();
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (out[i].role !== "user") continue;
+    const m = out[i];
+    if (typeof m.content === "string") {
+      out[i] = { ...m, content: `${m.content} /no_think` };
+    } else if (Array.isArray(m.content)) {
+      // Attachments make content an array of parts; add a final text part.
+      out[i] = { ...m, content: [...m.content, { type: "text", text: "/no_think" }] };
+    }
+    break;
+  }
+  return out;
+}
+
+export async function chat({ model, systemPrompt, messages, baseUrl, attachments }) {
+  messages = withOpenAIAttachments(messages, attachments, { maxChars: DOC_CHAR_BUDGET });
+  const hasImages = (attachments || []).some(a => a.kind === "image");
   const base = baseUrl || DEFAULT_BASE;
   let useModel = model;
   if (!useModel) {
@@ -34,31 +93,29 @@ export async function chat({ model, systemPrompt, messages, baseUrl }) {
     catch { return { error: NOT_RUNNING(base) }; }
     if (!useModel) return { error: "LM Studio is running but no chat model is loaded. Load one in LM Studio, then try again." };
   }
-  let res;
-  try {
-    res = await fetch(`${base}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: useModel,
-        messages: [{ role: "system", content: systemPrompt }, ...messages],
-        temperature: 0.4,
-        stream: false,
-      }),
-    });
-  } catch {
-    return { error: NOT_RUNNING(base) };
+  const t0 = Date.now();
+  let r = await complete(base, useModel, [{ role: "system", content: systemPrompt }, ...messages], MAX_TOKENS);
+  let retried = false;
+  // Retry once with thinking switched off in the prompt itself if the model
+  // ran out of room or produced nothing but thinking.
+  if (!r.error && (!r.text || r.finish === "length")) {
+    retried = true;
+    r = await complete(base, useModel, [{ role: "system", content: systemPrompt }, ...withNoThink(messages)], RETRY_MAX_TOKENS);
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = data.error?.message || data.error || `LM Studio request failed (${res.status}).`;
+  console.log(`[lmstudio] model=${useModel} ms=${Date.now() - t0} finish=${r.finish || "-"} retried=${retried ? "yes" : "no"}`);
+  if (r.error) {
+    const msg = r.error;
+    if (r.network) return { error: NOT_RUNNING(base) };
+    if (hasImages && isNoVisionError(msg)) {
+      return { error: `"${useModel}" can't read images. Load a vision model in LM Studio (one with an eye icon, e.g. Gemma or Qwen VL), or attach a PDF/text file instead.` };
+    }
     if (/context|n_ctx|too long|exceed/i.test(String(msg))) {
       return { error: `The model's context window is too small for TIVI. In LM Studio, reload "${useModel}" with a context length of at least 16384 tokens.` };
     }
     return { error: String(msg) };
   }
-  const choice = data.choices?.[0] || {};
-  const text = stripThinking(choice.message?.content);
+  const choice = { finish_reason: r.finish };
+  const text = r.text;
   if (!text) {
     // Reasoning models can spend the whole context window thinking and get
     // cut off before answering (finish_reason "length").
