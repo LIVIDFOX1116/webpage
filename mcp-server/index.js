@@ -553,7 +553,7 @@ server.prompt(
   async () => ({
     messages: [{ role: "user", content: { type: "text", text:
       "Act as TIVI. Call get_tivi_brief, then plan my day: give me the Top 3 first, then the rest in priority order. " +
-      "Use hour-by-hour blocks around any fixed commitments you know of, and check-in/review steps for project work. " +
+      "Give an ordered list per day (no time slots for tasks); classes keep their fixed times, and add check-in/review steps for project work. " +
       "Make sure every open item has a plan of action or a deliberate park date. Propose any changes, and after I approve, apply them with the tools." } }],
   })
 );

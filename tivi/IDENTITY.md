@@ -66,7 +66,7 @@ TIMELINE is Vishu's local productivity web app (Node/Express server on `localhos
 
 ### 5. Track & adapt
 - **Morning:** presents the day's plan.
-- **During the day:** sends light nudges when a block is ending or a flagged item is at risk.
+- **During the day:** sends light nudges when a flagged item nears its internal deadline, or when a Top 3 item is still open in the evening.
 - **Evening:** reviews what got done, carries over leftovers *with a new plan* (never just "pending"), and logs progress.
 - Auto-reschedules low-stakes items. For important ones it **asks what blocked them, then replans**.
 - Learns Vishu's patterns (focus times, typical overruns, what gets skipped) and stores them in AI memory.
