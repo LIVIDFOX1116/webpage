@@ -11,6 +11,7 @@
      decline is retried on a fallback model inside the same call.
 ════════════════════════════════════════ */
 import Anthropic from "@anthropic-ai/sdk";
+import { attachmentsAsText } from "../attachments.js";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
@@ -25,7 +26,27 @@ function friendlyError(e) {
   return "Something went wrong talking to Claude.";
 }
 
-export async function chat({ model, systemPrompt, systemParts, messages, apiKey }) {
+/* Turn the current message + its attachments into Claude content blocks:
+   PDFs as base64 document blocks, images as base64 image blocks (both
+   before the text, as the API recommends), text files inlined. */
+function withAttachments(messages, attachments) {
+  if (!attachments || !attachments.length) return messages;
+  const last = messages[messages.length - 1];
+  const blocks = [];
+  for (const a of attachments) {
+    if (a.kind === "pdf") {
+      blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: a.data }, title: a.name });
+    } else if (a.kind === "image") {
+      blocks.push({ type: "image", source: { type: "base64", media_type: a.mediaType, data: a.data } });
+    }
+  }
+  const textFiles = attachmentsAsText(attachments.filter(a => a.kind === "text"));
+  const names = attachments.map(a => a.name).join(", ");
+  blocks.push({ type: "text", text: `${textFiles ? textFiles + "\n\n" : ""}[Attached: ${names}]\n\n${last.content}` });
+  return [...messages.slice(0, -1), { role: "user", content: blocks }];
+}
+
+export async function chat({ model, systemPrompt, systemParts, messages, apiKey, attachments }) {
   if (!apiKey) return { error: "TIVI isn't linked to Claude yet. Add your Anthropic API key in Settings → AI." };
   const client = new Anthropic({ apiKey });
 
@@ -44,7 +65,7 @@ export async function chat({ model, systemPrompt, systemParts, messages, apiKey 
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       system,
-      messages,
+      messages: withAttachments(messages, attachments),
     });
     const response = await stream.finalMessage();
 

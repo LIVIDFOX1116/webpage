@@ -3,7 +3,11 @@
    Unified interface: chat({ model, systemPrompt, messages, baseUrl })
    -> { text } or { error }
 ════════════════════════════════════════ */
-export async function chat({ model, systemPrompt, messages, baseUrl }) {
+import { withOllamaAttachments, isNoVisionError } from "../attachments.js";
+
+export async function chat({ model, systemPrompt, messages, baseUrl, attachments }) {
+  messages = withOllamaAttachments(messages, attachments, { maxChars: 20000 });
+  const hasImages = (attachments || []).some(a => a.kind === "image");
   const base = baseUrl || "http://localhost:11434";
   const useModel = model || "llama3.2";
   let res;
@@ -24,7 +28,10 @@ export async function chat({ model, systemPrompt, messages, baseUrl }) {
     return { error: `Couldn't reach Ollama at ${base}. Is it running? Start it with "ollama serve", then make sure the model is pulled ("ollama pull ${useModel}").` };
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) return { error: data.error || `Ollama request failed (${res.status}).` };
+  if (!res.ok) {
+    if (hasImages && isNoVisionError(data.error)) return { error: `"${useModel}" can't read images. Pull a vision model (e.g. "ollama pull qwen2.5vl") or attach a PDF/text file instead.` };
+    return { error: data.error || `Ollama request failed (${res.status}).` };
+  }
   return { text: data.message?.content || "" };
 }
 

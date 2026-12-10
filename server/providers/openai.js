@@ -3,7 +3,10 @@
    Unified interface: chat({ model, systemPrompt, messages, apiKey })
    -> { text } or { error }
 ════════════════════════════════════════ */
-export async function chat({ model, systemPrompt, messages, apiKey }) {
+import { withOpenAIAttachments } from "../attachments.js";
+
+export async function chat({ model, systemPrompt, messages, apiKey, attachments }) {
+  messages = withOpenAIAttachments(messages, attachments);
   if (!apiKey) return { error: "No OPENAI_API_KEY set. Add one to your .env (copy .env.example) and restart the server." };
   let res;
   try {

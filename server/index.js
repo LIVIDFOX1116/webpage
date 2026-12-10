@@ -11,6 +11,8 @@
 ════════════════════════════════════════ */
 import express from "express";
 import path from "path";
+import { promises as fs } from "fs";
+import os from "os";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
 import { readDb, withDb } from "./db.js";
@@ -19,8 +21,9 @@ import * as ollamaProvider from "./providers/ollama.js";
 import * as anthropicProvider from "./providers/anthropic.js";
 import * as openaiProvider from "./providers/openai.js";
 import * as lmstudioProvider from "./providers/lmstudio.js";
-import { buildTiviPromptParts, loadTiviIdentity } from "./tivi.js";
+import { buildTiviPromptParts, loadTiviIdentity, TIVI_DIR } from "./tivi.js";
 import { encryptSecret, decryptSecret, keyHint } from "./secrets.js";
+import { validateAttachments, addPdfText } from "./attachments.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
@@ -50,6 +53,9 @@ async function keyStatus(user, name) {
 }
 
 const app = express();
+// Chat requests can carry attached images/PDFs (base64), so they get a
+// bigger body limit; everything else keeps express's small default.
+app.use("/api/chat", express.json({ limit: "40mb" }));
 app.use(express.json());
 app.use(express.static(PUBLIC_DIR));
 
@@ -348,6 +354,17 @@ app.get("/api/tivi", requireAuth, async (req, res) => {
   res.json({ identity: await loadTiviIdentity() });
 });
 
+/* Personal planning rules (first class per weekday, class blocks) used by
+   the client to check TIVI's proposed actions. tivi/rules.local.json holds
+   the real values and stays out of git; rules.example.json is the fallback. */
+app.get("/api/tivi/rules", requireAuth, async (req, res) => {
+  for (const f of ["rules.local.json", "rules.example.json"]) {
+    try { return res.json(JSON.parse(await fs.readFile(path.join(TIVI_DIR, f), "utf8"))); }
+    catch { /* missing or invalid: try the next file */ }
+  }
+  res.json({ firstClass: {}, classBlocks: {} });
+});
+
 /* ─── REMINDERS (set by TIVI or the user; the browser fires them) ─── */
 app.get("/api/reminders", requireAuth, async (req, res) => {
   const db = await readDb();
@@ -372,11 +389,39 @@ app.put("/api/reminders/:id", requireAuth, async (req, res) => {
     const r = ((db.reminders || {})[req.user.id] || []).find(x => x.id === req.params.id);
     if (!r) return false;
     const patch = req.body || {};
-    for (const key of ["text", "at", "fired"]) if (key in patch) r[key] = patch[key];
+    for (const key of ["text", "at", "fired", "synced"]) if (key in patch) r[key] = patch[key];
     return true;
   });
   if (!ok) return res.status(404).json({ error: "Reminder not found." });
   res.json({ ok: true });
+});
+
+/* ─── PHONE BRIDGE: an iOS Shortcut pulls upcoming reminders into Apple
+   Reminders (so they alert with TIMELINE closed), then acks them. ─── */
+function localStamp(ms) {
+  const d = new Date(ms), p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+app.get("/api/reminders/phone", requireAuth, async (req, res) => {
+  const db = await readDb();
+  const now = Date.now();
+  const list = ((db.reminders || {})[req.user.id] || [])
+    .filter(r => !r.fired && !r.synced && r.at > now)
+    .sort((a, b) => a.at - b.at)
+    .map(r => ({ id: r.id, text: r.text, when: localStamp(r.at) }));
+  res.json(list);
+});
+app.post("/api/reminders/phone/ack", requireAuth, async (req, res) => {
+  const ids = Array.isArray((req.body || {}).ids) ? req.body.ids.map(String) : null;
+  if (!ids) return res.status(400).json({ error: "Send { \"ids\": [...] }." });
+  const synced = await withDb(async (db) => {
+    let n = 0;
+    for (const r of (db.reminders || {})[req.user.id] || []) {
+      if (ids.includes(r.id) && !r.synced) { r.synced = true; n++; }
+    }
+    return n;
+  });
+  res.json({ ok: true, synced });
 });
 app.delete("/api/reminders/:id", requireAuth, async (req, res) => {
   await withDb(async (db) => {
@@ -455,13 +500,20 @@ app.get("/api/ai/test", requireAuth, async (req, res) => {
 });
 
 app.post("/api/chat", requireAuth, async (req, res) => {
-  const { message, history } = req.body || {};
-  if (!message || !message.trim()) return res.status(400).json({ error: "Message is required." });
+  const { history } = req.body || {};
+  const checked = validateAttachments((req.body || {}).attachments);
+  if (checked.error) return res.status(400).json({ error: checked.error });
+  const attachments = checked.attachments;
+  let message = String((req.body || {}).message || "").trim();
+  if (!message && !attachments.length) return res.status(400).json({ error: "Message is required." });
+  if (!message) message = attachments.length > 1 ? "Here are some files." : "Here's a file.";
   const db = await readDb();
   const prefs = req.user.prefs || {};
   const providerName = prefs.aiProvider || "anthropic";
   const provider = PROVIDERS[providerName];
   if (!provider) return res.status(400).json({ error: `Unknown provider "${providerName}".` });
+  // Claude reads PDFs natively; every other provider gets their extracted text.
+  if (providerName !== "anthropic" && attachments.some(a => a.kind === "pdf")) await addPdfText(attachments);
 
   const { stable, live } = await buildTiviPromptParts(req.user.id, db);
   const systemPrompt = `${stable}\n\n${live}`;
@@ -474,6 +526,7 @@ app.post("/api/chat", requireAuth, async (req, res) => {
   const result = await provider.chat({
     ...(await providerCreds(providerName, req.user)),
     model: prefs.aiModel, systemPrompt, systemParts: { stable, live }, messages,
+    attachments, // belong to the last (current) user message
   });
   if (result.error) return res.status(502).json({ error: result.error });
   res.json({ text: result.text });
@@ -511,6 +564,13 @@ app.get("/api/health", (req, res) => res.json({ ok: true }));
 
 /* Express 4 doesn't catch errors thrown by async route handlers. Log
    them instead of letting one failed request take the server down. */
+/* Oversized uploads → a clear JSON error instead of an HTML error page. */
+app.use((err, req, res, next) => {
+  if (err && err.type === "entity.too.large") return res.status(413).json({ error: "Those attachments are too large to send. Try fewer or smaller files." });
+  if (err && err.type === "entity.parse.failed") return res.status(400).json({ error: "The request couldn't be read." });
+  next(err);
+});
+
 process.on("unhandledRejection", (err) => {
   console.error("Request failed:", err && err.message ? err.message : err);
 });
@@ -518,5 +578,11 @@ process.on("unhandledRejection", (err) => {
 runMigrations().then(() => {
   app.listen(PORT, () => {
     console.log(`TIMELINE running at http://localhost:${PORT}`);
+    // LAN addresses, for opening TIMELINE on a phone on the same Wi-Fi.
+    for (const list of Object.values(os.networkInterfaces())) {
+      for (const a of list || []) {
+        if ((a.family === "IPv4" || a.family === 4) && !a.internal) console.log(`On your phone: http://${a.address}:${PORT}`);
+      }
+    }
   });
 });

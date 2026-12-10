@@ -26,3 +26,6 @@ tivi/USER.md
 
 # TIVI test harness output (full model replies)
 scripts/test-results/
+
+# TIVI's personal planning rules (real timetable; the example is committed)
+tivi/rules.local.json

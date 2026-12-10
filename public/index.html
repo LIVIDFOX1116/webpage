@@ -171,6 +171,28 @@ body {
 .ai-msg.assistant { background: var(--g1); border: 1px solid var(--gb); align-self: flex-start; }
 .ai-msg.user { background: rgba(80,150,255,.35); align-self: flex-end; }
 .ai-input-row { display: flex; gap: 6px; margin-top: 10px; flex-shrink: 0; }
+.ai-input-row button.ai-attach-btn { background: var(--g1); border-color: var(--gb); color: var(--ink); }
+.ai-attach-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; flex-shrink: 0; }
+.ai-attach-chips:empty { display: none; }
+.ai-chip { display: flex; align-items: center; gap: 6px; max-width: 100%; background: var(--g1); border: 1px solid var(--gb);
+  border-radius: 9px; padding: 4px 6px 4px 4px; font-size: 12px; }
+.ai-chip img { width: 30px; height: 30px; object-fit: cover; border-radius: 6px; }
+.ai-chip .ai-chip-ico { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+.ai-chip .ai-chip-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-chip .ai-chip-x { cursor: pointer; opacity: .65; padding: 0 3px; }
+.ai-chip .ai-chip-x:hover { opacity: 1; }
+.ai-msg .ai-msg-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.ai-msg .ai-msg-files img { max-width: 140px; max-height: 110px; border-radius: 8px; display: block; }
+.ai-msg .ai-msg-files .ai-msg-file { background: rgba(0,0,0,.18); border-radius: 7px; padding: 3px 8px; font-size: 11.5px; }
+.ai-panel.ai-drop { outline: 2px dashed rgba(80,150,255,.8); outline-offset: -6px; }
+/* Proposed-action rows (TIVI preview card) and guardrail warnings */
+.ai-act-row { display: flex; gap: 7px; align-items: flex-start; margin: 4px 0; cursor: pointer; border-radius: 7px; }
+.ai-act-row input { margin-top: 3px; }
+.ai-act-row.warn, .ai-act-row.flag { padding: 4px 6px; margin: 4px -6px; }
+.ai-act-row.warn { background: rgba(255,170,40,.13); border: 1px solid rgba(255,170,40,.45); }
+.ai-act-row.flag { background: rgba(255,80,80,.12); border: 1px solid rgba(255,80,80,.45); }
+.ai-act-warn { display: block; font-size: 11.5px; font-weight: 600; margin-top: 2px; opacity: .9; }
+.ai-msg .ai-not-yet { margin-top: 7px; font-size: 11.5px; opacity: .7; font-style: italic; }
 .ai-input-row input {
   flex: 1; background: var(--g0); border: 1px solid var(--gb); border-radius: 10px;
   padding: 9px 12px; color: var(--ink); font-family: "Roboto"; font-size: 13.5px; outline: none;
@@ -384,6 +406,18 @@ body {
 .fi-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fi-title.done { text-decoration: line-through; opacity: .55; }
 .fi-badge { font-size: 11.5px; padding: 3px 10px; border-radius: 999px; background: var(--g0); border: 1px solid var(--gb); white-space: nowrap; flex-shrink: 0; }
+
+/* ══════════════════════════════════════════
+   GHOSTS -- TIVI's proposed (unconfirmed) changes. Display only.
+══════════════════════════════════════════ */
+.ghost { opacity: .55; border: 1px dashed rgba(80,150,255,.9) !important; cursor: default !important; }
+.card.ghost:hover { transform: none; box-shadow: var(--shadow); }
+.ghost-tag { display: inline-block; font-size: 9.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; padding: 1px 6px; border-radius: 999px; border: 1px dashed rgba(80,150,255,.9); color: var(--ink); background: rgba(80,150,255,.14); white-space: nowrap; }
+.cal-mday .mdd.ghost-count { background: transparent; border: 1px dashed rgba(80,150,255,.9); opacity: .8; }
+.cal-mday .mdd-wrap { align-self: flex-end; display: flex; gap: 3px; }
+.cal-mday .mdd-wrap .mdd { align-self: auto; }
+.ghost-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px dashed rgba(80,150,255,.9); opacity: .8; }
+.ghost-old { text-decoration: line-through; opacity: .6; }
 
 /* ══════════════════════════════════════════
    RECENTLY COMPLETED
@@ -999,7 +1033,14 @@ kbd { background: var(--g1); border: 1px solid var(--gb); border-radius: 6px; pa
       <div class="ai-messages" id="aiPanelMessages">
         <div class="ai-msg assistant">Hey Vishu, I'm TIVI 👋 Try "plan my day", "break down my project" or "what's slipping?"</div>
       </div>
+      <div class="ai-attach-chips" id="aiAttachChips"></div>
       <div class="ai-input-row">
+        <button class="ai-attach-btn" type="button" title="Attach images or documents (or drop / paste them here)" aria-label="Attach files" onclick="document.getElementById('aiFileInput').click()">
+          <span class="material-icons-outlined">attach_file</span>
+        </button>
+        <input type="file" id="aiFileInput" multiple hidden
+          accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.txt,.md,.markdown,.csv,.tsv,.json,.log,.xml,.yaml,.yml,.html,.css,.js,.ts,.py,.c,.h,.cpp,.hpp,.cu,.cuh,.java,.cs,.go,.rs,.glsl,.hlsl,.shader"
+          onchange="addAiFiles(this.files);this.value=''" />
         <input type="text" id="aiPanelInput" placeholder="Ask TIVI to plan, break down, reschedule…" onkeydown="if(event.key==='Enter')sendAiPanelChat()" />
         <button onclick="sendAiPanelChat()" aria-label="Send"><span class="material-icons-outlined">send</span></button>
       </div>
@@ -1659,6 +1700,41 @@ function renderRecent() {
 let calActive = null;
 let calViewDate = new Date();
 
+/* ─── GHOSTS: TIVI's ticked-but-unconfirmed actions, shown faded on the
+   Calendar, My Focus Today and the Workflow grid. Display only: never
+   saved, never counted in stats (loadP/loadW never see them). ─── */
+let _pendingActions=[];
+/* Each pending action that lands on a date → {date, title, label, oldDate?}. */
+function pendingDated(){
+  const out=[];
+  for(const a of _pendingActions){
+    switch(a.type){
+      case "create_work": if(a.deadline) out.push({date:a.deadline,title:a.title,label:"Work"}); break;
+      case "create_task": if(a.due) out.push({date:a.due,title:a.title,label:a.project||"Task"}); break;
+      case "create_project": if(a.deadline) out.push({date:a.deadline,title:a.name,label:"Project deadline"}); break;
+      case "update_work":{
+        if(!a.deadline) break;
+        const w=aiFindWork(a.title);
+        out.push({date:a.deadline,title:a.new_title||(w&&w.title)||a.title,label:"Work",oldDate:w&&w.deadline}); break;
+      }
+      case "update_task":{
+        if(!a.due) break;
+        const p=aiFindProject(a.project), loc=p&&aiFindTaskLocation(p,a.task), t=loc&&p.phases[loc.pi].tasks[loc.ti];
+        out.push({date:a.due,title:a.new_title||(t&&t.title)||a.task,label:a.project||"Task",oldDate:t&&t.due}); break;
+      }
+      case "create_reminder":
+        if(typeof a.at==="string"&&/^\d{4}-\d{2}-\d{2}/.test(a.at)) out.push({date:a.at.slice(0,10),title:`⏰ ${a.text||"Reminder"}`,label:a.at.slice(11,16)||"Reminder"});
+        break;
+    }
+  }
+  return out.filter(g=>/^\d{4}-\d{2}-\d{2}$/.test(g.date));
+}
+function setPendingActions(list){
+  _pendingActions=Array.isArray(list)?list.slice():[];
+  renderMonthCal(); renderProjects();
+  if(calActive) suggestFocusForDay(calActive); else suggestFocus();
+}
+
 function renderMonthCal() {
   const grid=document.getElementById("calMonthGrid");
   const title=document.getElementById("calMonthTitle");
@@ -1673,6 +1749,8 @@ function renderMonthCal() {
   const dueCounts={};
   loadP().forEach(p=>projectTasks(p).forEach(t=>{ if(t.due&&!t.done) dueCounts[t.due]=(dueCounts[t.due]||0)+1; }));
   loadW().forEach(w=>{ if(w.deadline&&!w.done) dueCounts[w.deadline]=(dueCounts[w.deadline]||0)+1; });
+  const ghostCounts={};
+  pendingDated().forEach(g=>{ ghostCounts[g.date]=(ghostCounts[g.date]||0)+1; });
 
   grid.innerHTML="";
   for(let i=0;i<totalCells;i++){
@@ -1685,7 +1763,9 @@ function renderMonthCal() {
     const cnt=dueCounts[ds]||0;
     const cell=document.createElement("div");
     cell.className=`cal-mday${outside?" outside":""}${ds===TODAY?" today":""}${calActive===ds?" active":""}`;
-    cell.innerHTML=`<span class="mdn">${dayNum}</span>${cnt?`<span class="mdd">${cnt}</span>`:""}`;
+    const gcnt=ghostCounts[ds]||0;
+    const badges=`${cnt?`<span class="mdd">${cnt}</span>`:""}${gcnt?`<span class="mdd ghost-count" title="${gcnt} proposed by TIVI">+${gcnt}</span>`:""}`;
+    cell.innerHTML=`<span class="mdn">${dayNum}</span>${badges?`<span class="mdd-wrap">${badges}</span>`:""}`;
     cell.addEventListener("click",()=>{
       calActive=calActive===ds?null:ds;
       renderMonthCal(); renderProjects();
@@ -1728,7 +1808,9 @@ function suggestFocusForDay(ds) {
 }
 function renderFocus(list) {
   const box=document.getElementById("focusList");
-  if(!list.length){
+  const day=calActive||TODAY;
+  const ghosts=pendingDated().filter(g=>g.date===day);
+  if(!list.length&&!ghosts.length){
     box.innerHTML=`<div style="opacity:.55;font-size:14px;padding:8px 0;">No tasks suggested. Add tasks with due dates and click <strong>Suggest</strong>.</div>`;
     return;
   }
@@ -1756,6 +1838,16 @@ function renderFocus(list) {
       if(isWork) toggleWorkDone(item.w.id,e.target.checked);
       else toggleTaskDone(item.p.id,item.t.id,e.target.checked);
     });
+    box.appendChild(row);
+  });
+  // TIVI's proposed items for this day (display only, no checkbox).
+  ghosts.forEach(g=>{
+    const row=document.createElement("div");
+    row.className="focus-item ghost";
+    const moved=g.oldDate&&g.oldDate!==g.date?`<span class="ghost-old">${esc(g.oldDate)}</span> → `:"";
+    row.innerHTML=`
+      <div class="fi-left"><span class="ghost-tag">Proposed</span><span class="fi-title">${esc(g.title)}</span></div>
+      <span class="fi-badge">${esc(g.label)} · ${moved}📅 ${esc(g.date)}</span>`;
     box.appendChild(row);
   });
 }
@@ -1838,12 +1930,51 @@ function renderProjects() {
   });
   else items.sort((a,b)=>createdOf(b)-createdOf(a));
 
-  if(!items.length){
+  // TIVI's proposed new work items / projects, shown first as ghost cards.
+  const ghostCards=_pendingActions.filter(a=>{
+    if(a.type==="create_work"){
+      if(typeFilter==="project"||activeFilter==="pinned"||activeFilter==="done"||activeFilter==="in-progress") return false;
+      if(searchQ&&!(a.title||"").toLowerCase().includes(searchQ)) return false;
+      return !calActive||a.deadline===calActive;
+    }
+    if(a.type==="create_project"){
+      if(typeFilter==="work"||activeFilter==="pinned"||activeFilter==="done"||activeFilter==="in-progress") return false;
+      if(searchQ&&!(a.name||"").toLowerCase().includes(searchQ)) return false;
+      return !calActive;
+    }
+    return false;
+  });
+
+  if(!items.length&&!ghostCards.length){
     grid.innerHTML=`<div class="empty-grid"><div class="ei">${searchQ?"🔍":"🗂"}</div><p>${searchQ?"No matching items":"Nothing here yet"}</p><small>${searchQ?"Try a different search.":"Click '+ Work' or '+ Project' to get started."}</small></div>`;
     return;
   }
 
+  ghostCards.forEach(a=>grid.appendChild(buildGhostCard(a)));
   items.forEach(it=>grid.appendChild(it.kind==="project"?buildProjectCard(it.data):buildWorkCard(it.data)));
+}
+
+function buildGhostCard(a){
+  const isProj=a.type==="create_project";
+  const title=isProj?a.name:a.title;
+  const date=a.deadline;
+  const card=document.createElement("div");
+  card.className="card ghost";
+  const pri=!isProj?({high:"🔴 High",med:"⚡ Med",low:"🟢 Low"}[a.priority||"med"]||""):"";
+  card.innerHTML=`
+    <h3><span class="kind-chip">${isProj?"📁 PROJECT":"📝 WORK"}</span>${esc(title||"")}</h3>
+    ${(isProj?a.description:a.notes)?`<div class="card-desc">${esc(isProj?a.description:a.notes)}</div>`:""}
+    <span class="ghost-tag">Proposed</span>
+    ${pri?`<div class="card-meta">${pri}</div>`:""}
+    ${date?`<div class="card-deadline">📅 Deadline: ${esc(date)}</div>`:""}`;
+  return card;
+}
+/* A pending update_work that changes this item's deadline → "→ new date" chip. */
+function ghostChipForWork(w){
+  const a=_pendingActions.find(x=>x.type==="update_work"&&"deadline" in x&&aiFindWork(x.title)===w);
+  if(!a||a.deadline===w.deadline) return "";
+  const oldD=w.deadline?`<span class="ghost-old">${esc(w.deadline)}</span>`:"";
+  return `<div><span class="ghost-chip">${oldD} → ${esc(a.deadline||"no date")} <span class="ghost-tag">Proposed</span></span></div>`;
 }
 
 function buildProjectCard(p){
@@ -1902,6 +2033,7 @@ function buildWorkCard(w){
     <span class="badge ${w.done?"b-done":"b-ns"}">${w.done?"Done":"Not Started"}</span>
     <div class="card-meta">${priLabel}</div>
     ${deadlineHTML}
+    ${ghostChipForWork(w)}
     <div class="card-actions">
       <span class="cact" data-a="toggle">${w.done?"↺ Reopen":"✓ Mark done"}</span>
       <span class="cact" data-a="edit">✏ Edit</span>
@@ -2416,33 +2548,107 @@ function describeAiAction(a){
   };
   return (map[a.type]||(()=>`Apply action: ${a.type}`))();
 }
+/* ─── GUARDRAILS: check proposed actions against Vishu's rules
+   (tivi/rules.local.json via /api/tivi/rules) before showing them. ─── */
+let _tiviRules=null;
+async function getTiviRules(){
+  if(_tiviRules) return _tiviRules;
+  try{ const {ok,data}=await api("/api/tivi/rules"); if(ok&&data) _tiviRules=data; }catch(e){}
+  return _tiviRules;
+}
+const AI_FLAG_WARNING="🚩 Flagged item: check this";
+function checkAiAction(action,rules){
+  const warnings=[];
+  const pad=n=>String(n).padStart(2,"0");
+  const now=new Date();
+  const today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+  const realDate=(s)=>{ const [y,m,d]=s.slice(0,10).split("-").map(Number); const dt=new Date(y,m-1,d); return dt.getFullYear()===y&&dt.getMonth()===m-1&&dt.getDate()===d; };
+  // Date-only fields: deadline / due (null or missing means "no date", which is fine).
+  for(const key of ["deadline","due"]){
+    const v=action[key]; if(v==null||v==="") continue;
+    if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!realDate(v)) warnings.push("Invalid date");
+    else if(v<today) warnings.push("Date is in the past");
+  }
+  // Date-time field: at (reminders), local time YYYY-MM-DDTHH:MM.
+  if("at" in action){
+    const v=action.at;
+    const m=typeof v==="string"&&v.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/);
+    if(!m||!realDate(m[1])||+m[2]>23||+m[3]>59) warnings.push("Invalid date");
+    else{
+      const when=new Date(`${m[1]}T${m[2]}:${m[3]}`);
+      if(when<now) warnings.push("Date is in the past");
+      if(action.type==="create_reminder"&&rules){
+        const day=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][when.getDay()];
+        const hhmm=`${m[2]}:${m[3]}`;
+        const first=(rules.firstClass||{})[day];
+        if(first&&hhmm<first) warnings.push("Before your first class");
+        const blocks=(rules.classBlocks||{})[day]||[];
+        if(blocks.some(b=>{ const [s,e]=String(b).split("-"); return s&&e&&hhmm>=s&&hhmm<e; })) warnings.push("Clashes with a class");
+      }
+    }
+  }
+  // Changes to flagged (high-priority) items, or flagging an existing item.
+  if(action.type==="update_work"){
+    const w=aiFindWork(action.title);
+    if(action.priority==="high"||(w&&w.priority==="high")) warnings.push(AI_FLAG_WARNING);
+  }else if(action.type==="update_task"){
+    const p=aiFindProject(action.project);
+    const loc=p&&aiFindTaskLocation(p,action.task);
+    const t=loc&&p.phases[loc.pi].tasks[loc.ti];
+    if(action.priority==="high"||(t&&t.priority==="high")) warnings.push(AI_FLAG_WARNING);
+  }
+  return [...new Set(warnings)];
+}
 /* Preview for a whole plan: each change has a checkbox, one Confirm
-   applies the ticked ones in order, then a single refresh. */
+   applies the ticked ones in order, then a single refresh. Actions with a
+   warning start unticked; a flagged-item warning alone stays ticked but
+   is highlighted. */
 function renderAiActionPreview(containerId,actions){
   const c=document.getElementById(containerId);
   const el=document.createElement("div");
   el.className="ai-msg assistant";
-  const rows=actions.map((a,i)=>`<label style="display:flex;gap:7px;align-items:flex-start;margin:4px 0;cursor:pointer;">
-      <input type="checkbox" data-i="${i}" checked style="margin-top:3px;"><span>${esc(describeAiAction(a))}</span></label>`).join("");
+  const rows=actions.map((a,i)=>{
+    const warnings=checkAiAction(a,_tiviRules);
+    const blocking=warnings.some(w=>w!==AI_FLAG_WARNING);
+    const flagged=warnings.includes(AI_FLAG_WARNING);
+    const cls=blocking?"ai-act-row warn":flagged?"ai-act-row flag":"ai-act-row";
+    const note=warnings.length?`<span class="ai-act-warn">⚠ ${esc(warnings.join(" · "))}</span>`:"";
+    return `<label class="${cls}">
+      <input type="checkbox" data-i="${i}" ${blocking?"":"checked"}><span>${esc(describeAiAction(a))}${note}</span></label>`;
+  }).join("");
   el.innerHTML=`<div style="margin-bottom:6px;">🔧 <strong>TIVI proposes ${actions.length} change${actions.length>1?"s":""}:</strong></div>
     <div style="font-size:12.5px;margin-bottom:9px;">${rows}</div>
     <div style="display:flex;gap:7px;">
       <button class="btn primary" data-act="confirm" style="padding:6px 12px;font-size:12px;">${actions.length>1?"Confirm selected":"Confirm"}</button>
       <button class="btn" data-act="cancel" style="padding:6px 12px;font-size:12px;">Cancel</button>
+      <button class="btn" data-act="show" style="padding:6px 12px;font-size:12px;">📅 Show on calendar</button>
     </div>`;
+  // The ticked actions show as ghosts on the timeline until Confirm/Cancel.
+  // Only the card that last set the ghosts may clear them.
+  const ticked=()=>[...el.querySelectorAll("input[data-i]")].filter(x=>x.checked).map(x=>actions[+x.dataset.i]);
+  const showGhosts=()=>{ _pendingOwner=el; setPendingActions(ticked()); };
+  const clearGhosts=()=>{ if(_pendingOwner===el){ _pendingOwner=null; _pendingActions=[]; } refresh(); };
+  el.querySelectorAll("input[data-i]").forEach(x=>x.addEventListener("change",showGhosts));
+  el.querySelector('[data-act="show"]').addEventListener("click", ()=>{
+    showGhosts();
+    if(window.innerWidth<=900) closeAiSheet();
+    switchPageTab("calendar");
+  });
   el.querySelector('[data-act="confirm"]').addEventListener("click", async ()=>{
-    const chosen=[...el.querySelectorAll("input[data-i]")].filter(x=>x.checked).map(x=>actions[+x.dataset.i]);
+    const chosen=ticked();
     el.innerHTML=`<div>⏳ Applying ${chosen.length}…</div>`;
     const failed=[];
     for(const a of chosen){ if(!(await executeAiAction(a))) failed.push(a); }
-    refresh();
+    clearGhosts();
     el.innerHTML=!failed.length?`<div>✅ Done (${chosen.length} applied).</div>`
       :`<div>⚠ ${chosen.length-failed.length}/${chosen.length} applied. Couldn't apply:<br>${failed.map(a=>"• "+esc(describeAiAction(a))).join("<br>")}<br><span style="opacity:.7;">A project/task name probably didn't match. Ask TIVI again with the exact name.</span></div>`;
   });
-  el.querySelector('[data-act="cancel"]').addEventListener("click", ()=>{ el.innerHTML=`<div style="opacity:.6;">Cancelled.</div>`; });
+  el.querySelector('[data-act="cancel"]').addEventListener("click", ()=>{ clearGhosts(); el.innerHTML=`<div style="opacity:.6;">Cancelled.</div>`; });
   c.appendChild(el);
   c.scrollTop=c.scrollHeight;
+  showGhosts();
 }
+let _pendingOwner=null;
 
 /* ─── REMINDERS: checked every 30s while TIMELINE is open; fires a
    toast + (if allowed) a system notification, then marks it fired. ─── */
@@ -2475,18 +2681,96 @@ function appendMiniLoader(containerId){
 }
 
 let _aiPanelHistory=[], _fabChatHistory=[];
-async function sendAiMessage(containerId,historyArr,input){
+/* ─── ATTACHMENTS: images, PDFs and text documents for TIVI ───
+   Files are read in the browser: big photos are downscaled (long edge
+   ≤ 2000px) so uploads stay small, PDFs go as base64, text files as text. */
+const AI_MAX_FILES=5;
+const AI_TEXT_EXT=/\.(txt|md|markdown|csv|tsv|json|log|xml|ya?ml|html?|css|js|ts|py|c|h|cpp|hpp|cu|cuh|java|cs|go|rs|glsl|hlsl|shader)$/i;
+const AI_IMAGE_TYPES=["image/png","image/jpeg","image/webp","image/gif"];
+let _aiPendingFiles=[];
+
+function readAsDataURL(file){ return new Promise((ok,err)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=err; r.readAsDataURL(file); }); }
+function readAsText(file){ return new Promise((ok,err)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=err; r.readAsText(file); }); }
+async function shrinkImage(file){
+  const url=await readAsDataURL(file);
+  if(file.type==="image/gif") return {mediaType:file.type,dataUrl:url};
+  const img=await new Promise((ok,err)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=err; i.src=url; });
+  const MAX=2000, longEdge=Math.max(img.width,img.height);
+  if(longEdge<=MAX && file.size<=3.5*1024*1024) return {mediaType:file.type,dataUrl:url};
+  const scale=Math.min(1,MAX/longEdge);
+  const c=document.createElement("canvas");
+  c.width=Math.round(img.width*scale); c.height=Math.round(img.height*scale);
+  const ctx=c.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,c.width,c.height);
+  ctx.drawImage(img,0,0,c.width,c.height);
+  return {mediaType:"image/jpeg",dataUrl:c.toDataURL("image/jpeg",0.88)};
+}
+async function addAiFiles(fileList){
+  for(const file of [...(fileList||[])]){
+    if(_aiPendingFiles.length>=AI_MAX_FILES){ toast(`Up to ${AI_MAX_FILES} files per message.`,"warn"); break; }
+    try{
+      if(AI_IMAGE_TYPES.includes(file.type)){
+        const {mediaType,dataUrl}=await shrinkImage(file);
+        _aiPendingFiles.push({kind:"image",name:file.name||"pasted-image.png",mediaType,data:dataUrl.split(",")[1],preview:dataUrl});
+      }else if(file.type==="application/pdf"||/\.pdf$/i.test(file.name)){
+        if(file.size>20*1024*1024){ toast(`"${file.name}" is over 20 MB.`,"warn"); continue; }
+        _aiPendingFiles.push({kind:"pdf",name:file.name,mediaType:"application/pdf",data:(await readAsDataURL(file)).split(",")[1]});
+      }else if(file.type.startsWith("text/")||AI_TEXT_EXT.test(file.name)){
+        if(file.size>2*1024*1024){ toast(`"${file.name}" is over 2 MB.`,"warn"); continue; }
+        _aiPendingFiles.push({kind:"text",name:file.name,data:await readAsText(file)});
+      }else{
+        toast(`"${file.name}" isn't supported. Attach images, PDFs or text files (export Word/Slides as PDF).`,"warn");
+      }
+    }catch(e){ toast(`Couldn't read "${file.name}".`,"error"); }
+  }
+  renderAiChips();
+}
+function renderAiChips(){
+  const box=document.getElementById("aiAttachChips");
+  box.innerHTML=_aiPendingFiles.map((f,i)=>`<div class="ai-chip">
+    ${f.kind==="image"?`<img src="${f.preview}" alt="">`:`<span class="ai-chip-ico">${f.kind==="pdf"?"📄":"📝"}</span>`}
+    <span class="ai-chip-name" title="${esc(f.name)}">${esc(f.name)}</span>
+    <span class="ai-chip-x" data-i="${i}" title="Remove">✕</span></div>`).join("");
+  box.querySelectorAll(".ai-chip-x").forEach(x=>x.addEventListener("click",()=>{ _aiPendingFiles.splice(+x.dataset.i,1); renderAiChips(); }));
+}
+/* Show what was sent inside the user's own chat bubble. */
+function appendAttachmentPreview(msgEl,files){
+  if(!files.length) return;
+  const wrap=document.createElement("div"); wrap.className="ai-msg-files";
+  for(const f of files){
+    if(f.kind==="image"){ const im=document.createElement("img"); im.src=f.preview; im.alt=f.name; wrap.appendChild(im); }
+    else { const s=document.createElement("span"); s.className="ai-msg-file"; s.textContent=`${f.kind==="pdf"?"📄":"📝"} ${f.name}`; wrap.appendChild(s); }
+  }
+  msgEl.appendChild(wrap);
+}
+/* Drag-and-drop onto the TIVI panel, and paste screenshots into its input. */
+function initAiAttachments(){
+  const panel=document.getElementById("aiPanel");
+  panel.addEventListener("dragover",e=>{ if([...e.dataTransfer.types].includes("Files")){ e.preventDefault(); panel.classList.add("ai-drop"); } });
+  panel.addEventListener("dragleave",e=>{ if(!panel.contains(e.relatedTarget)) panel.classList.remove("ai-drop"); });
+  panel.addEventListener("drop",e=>{ e.preventDefault(); panel.classList.remove("ai-drop"); addAiFiles(e.dataTransfer.files); });
+  document.getElementById("aiPanelInput").addEventListener("paste",e=>{
+    const files=[...(e.clipboardData?.items||[])].filter(it=>it.kind==="file").map(it=>it.getAsFile()).filter(Boolean);
+    if(files.length){ e.preventDefault(); addAiFiles(files); }
+  });
+}
+
+async function sendAiMessage(containerId,historyArr,input,withFiles){
   const val=input.value.trim();
-  if(!val) return;
-  appendAiMsg(containerId,val,true);
+  const files=withFiles?_aiPendingFiles.slice():[];
+  if(!val && !files.length) return;
+  const bubble=appendAiMsg(containerId,val||(files.length>1?"Here are some files.":"Here's a file."),true);
+  appendAttachmentPreview(bubble,files);
+  if(withFiles){ _aiPendingFiles=[]; renderAiChips(); }
   input.value=""; input.disabled=true;
   let thinking=null;
   const slowTimer=setTimeout(()=>{ thinking=appendMiniLoader(containerId); },400);
-  const {text,error}=await sendChatMessage(val,historyArr.slice());
+  const payload=files.map(({preview,...f})=>f);
+  const {text,error}=await sendChatMessage(val,historyArr.slice(),payload);
   clearTimeout(slowTimer);
   input.disabled=false; input.focus();
   if(thinking) thinking.remove();
   if(error){
+    if(files.length){ _aiPendingFiles=files.concat(_aiPendingFiles).slice(0,AI_MAX_FILES); renderAiChips(); } // keep them for a retry
     const el=appendAiMsg(containerId,`⚠ ${error}`,false);
     if(/Settings → AI|isn't linked|Ollama|LM Studio/.test(error)){
       const b=document.createElement("button");
@@ -2496,16 +2780,27 @@ async function sendAiMessage(containerId,historyArr,input){
     }
     return;
   }
-  historyArr.push({role:"user",content:val},{role:"assistant",content:text});
+  // Files aren't re-sent on later turns; history just notes they were attached.
+  const histText=(val||"(sent files)")+(files.length?`\n[Attached earlier: ${files.map(f=>f.name).join(", ")}]`:"");
+  historyArr.push({role:"user",content:histText},{role:"assistant",content:text});
   if(historyArr.length>20) historyArr.splice(0,historyArr.length-20);
   const parsed=parseAiReply(text);
-  if(parsed.text) appendAiMsg(containerId,parsed.text,false);
-  if(parsed.actions.length) renderAiActionPreview(containerId,parsed.actions);
+  const replyEl=parsed.text?appendAiMsg(containerId,parsed.text,false):null;
+  if(parsed.actions.length){
+    // Small models sometimes say "Added" before anything was confirmed.
+    if(replyEl&&/\b(added|created|scheduled|updated|moved|set up|done)\b/i.test(parsed.text)){
+      const n=document.createElement("div"); n.className="ai-not-yet";
+      n.textContent="Nothing has changed yet. Review and confirm below.";
+      replyEl.appendChild(n);
+    }
+    await getTiviRules();
+    renderAiActionPreview(containerId,parsed.actions);
+  }
   if(parsed.memory && parsed.memory.text){
     createMemory(parsed.memory.text).then(created=>{ if(created) toast(`🧠 Remembered: ${parsed.memory.text}`,"info"); });
   }
 }
-function sendAiPanelChat(){ sendAiMessage("aiPanelMessages",_aiPanelHistory,document.getElementById("aiPanelInput")); }
+function sendAiPanelChat(){ sendAiMessage("aiPanelMessages",_aiPanelHistory,document.getElementById("aiPanelInput"),true); }
 function sendFabChat(){ sendAiMessage("fabChatMessages",_fabChatHistory,document.getElementById("fabChatInput")); }
 
 /* ─── AI SETTINGS: provider/model, connection test, memory ─── */
@@ -2744,6 +3039,7 @@ window.addEventListener("DOMContentLoaded", async ()=>{
   offerLegacyImport();
   startReminderLoop();
   refreshTiviSetupHint();
+  initAiAttachments();
   hideLoadingScreen();
 });
 </script>

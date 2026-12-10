@@ -140,8 +140,8 @@ async function testAiConnection() {
   const { data } = await api("/api/ai/test");
   return data;
 }
-async function sendChatMessage(message, history) {
-  const { ok, data } = await api("/api/chat", { method: "POST", body: { message, history } });
+async function sendChatMessage(message, history, attachments) {
+  const { ok, data } = await api("/api/chat", { method: "POST", body: { message, history, attachments: attachments || [] } });
   return ok ? { text: data.text } : { error: data.error || "Something went wrong." };
 }
 
