@@ -20,3 +20,6 @@ server/data/
 # Claude Code session energy-tracking artifacts (regenerate automatically)
 emissions.csv
 .codecarbon-tracker.pid
+
+# Personal profile for TIVI (local only)
+tivi/USER.md
