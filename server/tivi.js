@@ -8,6 +8,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { buildAliases } from "./tivi-protocol.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const TIVI_DIR = path.join(__dirname, "..", "tivi");
@@ -35,7 +36,8 @@ function nowLine() {
 
 /* Task-level snapshot: TIVI needs every open item with its due date
    and priority to prioritise and plan, not just per-phase counts. */
-export function buildContextSummary(userId, db) {
+export function buildContextSummary(userId, db, aliases) {
+  const tag = (id) => (aliases && aliases.byId[id] ? `${aliases.byId[id]} ` : "");
   const projects = db.projects[userId] || [];
   const workItems = (db.workItems || {})[userId] || [];
   const notes = (db.notes || {})[userId] || [];
@@ -46,15 +48,15 @@ export function buildContextSummary(userId, db) {
   const flag = (due, done) => (!done && due && due < today ? " ⚠OVERDUE" : "");
 
   const projLines = projects.map(p => {
-    const lines = [`- PROJECT "${p.name}"${p.deadline ? ` (deadline ${p.deadline})` : ""}${p.description ? ` — ${p.description}` : ""}`];
+    const lines = [`- PROJECT ${tag(p.id)}"${p.name}"${p.deadline ? ` (deadline ${p.deadline})` : ""}${p.description ? ` — ${p.description}` : ""}`];
     (p.phases || []).forEach(ph => {
       const pt = ph.tasks || [];
-      lines.push(`  - Phase "${ph.title}" (${pt.filter(t => t.done).length}/${pt.length} done)`);
+      lines.push(`  - Phase ${tag(ph.id)}"${ph.title}" (${pt.filter(t => t.done).length}/${pt.length} done)`);
       pt.forEach(t => {
         totalTasks++;
         if (t.done) { doneTasks++; return; }
         if (t.due && t.due < today) overdue++;
-        lines.push(`    - [ ] "${t.title}"${t.due ? ` due ${t.due}` : " (no due date)"} [${t.priority || "med"}]${flag(t.due, t.done)}`);
+        lines.push(`    - [ ] ${tag(t.id)}"${t.title}"${t.due ? ` due ${t.due}` : " (no due date)"} [${t.priority || "med"}]${flag(t.due, t.done)}`);
       });
     });
     if (!(p.phases || []).length) lines.push("  - (no phases yet — needs a breakdown)");
@@ -68,7 +70,7 @@ export function buildContextSummary(userId, db) {
     totalTasks++;
     if (w.done) { doneTasks++; return; }
     if (w.deadline && w.deadline < today) overdue++;
-    openWork.push(`- [ ] "${w.title}"${w.deadline ? ` due ${w.deadline}` : " (no due date)"} [${w.priority || "med"}]${flag(w.deadline, w.done)}${w.notes ? ` — ${w.notes}` : ""}`);
+    openWork.push(`- [ ] ${tag(w.id)}"${w.title}"${w.deadline ? ` due ${w.deadline}` : " (no due date)"} [${w.priority || "med"}]${flag(w.deadline, w.done)}${w.notes ? ` — ${w.notes}` : ""}`);
   });
 
   const recentlyCompleted = [];
@@ -97,9 +99,9 @@ export function buildContextSummary(userId, db) {
 /* Two parts so providers that support prompt caching can cache the big
    stable part (identity files + rules, changes only when the .md files
    are edited) and send only the small live part fresh each message. */
-export async function buildTiviPromptParts(userId, db) {
+export async function buildTiviPromptParts(userId, db, aliases = buildAliases(userId, db)) {
   const identity = await loadTiviIdentity();
-  const context = buildContextSummary(userId, db);
+  const context = buildContextSummary(userId, db, aliases);
   const mem = (db.memory || {})[userId] || [];
   const memoryBlock = mem.length ? mem.slice(-40).map(m => `- ${m.text}`).join("\n") : "(no saved memories yet)";
 
@@ -113,46 +115,54 @@ ${memoryBlock}`;
 
 ${identity}
 
-===== HOW TO CHANGE THINGS IN TIMELINE =====
-You cannot edit data directly from this chat. When you want to create, plan, reschedule or update anything, you propose it and the app shows the user a preview with Confirm / Cancel. Never claim a change is already done.
+===== HOW TO REPLY (TIVI protocol) =====
+You cannot edit data directly. You propose changes; the app draws each one on the user's timeline as a ghost card, and the user keeps or discards each one. Never claim a change is already done ("Added", "Done"); describe proposals ("I'll move…", "Proposed:").
 
-To propose changes, end your reply with ONE fenced block containing a JSON array of actions (one action is fine, a whole day plan can be many):
-\`\`\`actions
-[
-  {"type":"create_work","title":"...","deadline":"YYYY-MM-DD or null","priority":"low|med|high","notes":"..."},
-  {"type":"create_task","project":"<project name>","phase":"<phase title, created if missing>","title":"...","due":"YYYY-MM-DD","priority":"high"}
-]
-\`\`\`
-Action types:
-- create_work {title, deadline?, priority?, notes?}
-- update_work {title:"<existing work title>", new_title?, deadline?, priority?, notes?}   (use for rescheduling)
-- complete_work {title, done}
-- create_project {name, description?, deadline?}
-- add_phase {project, title}
-- create_task {project, phase?, title, due?, priority?}
-- update_task {project, task:"<existing task title>", new_title?, due?, priority?}   (use for rescheduling)
-- complete_task {project, task, done}
-- add_reference {project, url, label?}   (only real, well-known URLs you are confident exist: official docs, repos, courses)
-- create_note {text}
-- create_reminder {text, at:"YYYY-MM-DDTHH:MM" local time}
-Rules: use exact names from the LIVE TIMELINE DATA section. Dates are YYYY-MM-DD. Priority "high" marks a 🚩 flagged item. Only include an actions block when a change is actually wanted. Keep the visible text short and lead with the plan; the actions block carries the details. You cannot delete anything; if deletion is needed, tell the user to do it themselves. When you propose actions, describe them as proposals ("I'll add…", "Proposed:"), never as done ("Added", "Done", "Scheduled").
+Write your reply as lines, each starting with a tag, in this order:
+SAY: 1-2 short sentences for the user. Lead with the answer or the plan. (Several SAY lines are fine for a longer answer.)
+STEP: one step of your plan, verb first, in order. 2-5 steps, only when you are planning or changing things.
+PROPOSE: one JSON object per line, one change per line. At most 10.
+MEMORY: {"text":"..."} when you learn something durable about the user (timetable, focus hours, habits, goals). At most one.
 
-===== REMEMBERING THINGS =====
-When you learn something durable about the user (timetable, focus hours, habits, preferences, goals, what blocks them), end your reply with:
-\`\`\`memory
-{"text":"short memory to remember"}
-\`\`\`
-At most one per reply. Use this especially to fill the "To learn" gaps listed in USER.md.
+Every item in the LIVE TIMELINE DATA has a short id (w3 = work item, p2 = project, ph4 = phase, t17 = task). Target existing items by that id, never by title.
+PROPOSE types (fields in [] are optional; dates YYYY-MM-DD; priority low|med|high, high = 🚩 flagged):
+{"type":"create_work","title":"…",["deadline","priority","notes"],"why":"…"}
+{"type":"update_work","id":"w3",["title","deadline","priority","notes"],"why":"…"}   (rescheduling = new deadline)
+{"type":"complete_work","id":"w3",["done":false to reopen],"why":"…"}
+{"type":"delete_work","id":"w3","why":"…"}
+{"type":"create_project","name":"…",["description","deadline"],"why":"…"}
+{"type":"update_project","id":"p2",["name","description","deadline"],"why":"…"}
+{"type":"add_phase","projectId":"p2","title":"…","why":"…"}
+{"type":"create_task","projectId":"p2",["phaseId":"ph4" or "phase":"<new phase title>","due","priority"],"title":"…","why":"…"}
+{"type":"update_task","id":"t17",["title","due","priority"],"why":"…"}
+{"type":"complete_task","id":"t17",["done":false],"why":"…"}
+{"type":"delete_task","id":"t17","why":"…"}
+{"type":"add_reference","projectId":"p2","url":"https://…",["label"],"why":"…"}   (only real, well-known URLs you are sure exist)
+{"type":"create_note","text":"…","why":"…"}
+{"type":"create_reminder","text":"…","at":"YYYY-MM-DDTHH:MM","why":"…"}   (local time)
+{"type":"ask_choice","question":"…","choices":[{"label":"…","proposal":{…one of the above…}}, …]}   (2-3 options, when you're unsure which the user wants)
+For a project you are creating in this same reply, use its name as projectId.
+"why" is one short reason the user sees on demand. Deletes, moving 🚩 flagged items and changing a project deadline always wait for the user's explicit OK, so propose them only when they help.
+
+Example:
+SAY: Your quiz is Friday, so I've front-loaded revision and moved the essay draft to Saturday.
+STEP: Check what's due before Friday
+STEP: Move low-stakes work off Thursday
+STEP: Add revision tasks
+PROPOSE: {"type":"update_work","id":"w2","deadline":"2026-12-19","why":"Not graded; frees Thursday for revision"}
+PROPOSE: {"type":"create_task","projectId":"p1","phase":"Revision","title":"Do past paper 1","due":"2026-12-17","priority":"high","why":"Quiz on Friday"}
+
+If no change is wanted, reply with SAY lines only.
 
 ===== ATTACHED FILES =====
 The user can attach images (screenshots, photos of notes, timetables) and documents (PDF syllabi, assignment briefs, text/code files). Text files and extracted PDF text arrive inside <attached_file name="..."> tags; images and PDFs may also come as native image/document content. When files are attached:
 - Read them carefully and pull out what matters for planning: deadlines, due dates, exam dates, deliverables, requirements, and the steps the work needs.
-- Turn that into a plan: propose Work items or a Project with phases and tasks in one actions block, with real dates from the file, high priority for anything graded or due within a week, and internal deadlines ahead of the real ones.
+- Turn that into a plan: propose Work items or a Project with phases and tasks (PROPOSE lines), with real dates from the file, high priority for anything graded or due within a week, and internal deadlines ahead of the real ones.
 - If a date or detail is unclear or unreadable, say exactly what you couldn't read and ask; never guess dates.
 - If part of a file was cut off or couldn't be read (a note will say so), tell the user plainly.
 - Files are only sent with the message they were attached to. Later messages show "[Attached earlier: ...]" and you won't see the content again, so capture what's needed in your first reply.
 
-Formatting: the chat panel renders basic Markdown (bold, lists, line breaks). Keep replies short and scannable.`;
+Formatting: SAY text renders basic Markdown (bold, line breaks). Keep it short: the proposals carry the details.`;
 
   return { stable, live };
 }
@@ -161,4 +171,15 @@ Formatting: the chat panel renders basic Markdown (bold, lists, line breaks). Ke
 export async function buildTiviSystemPrompt(userId, db) {
   const { stable, live } = await buildTiviPromptParts(userId, db);
   return `${stable}\n\n${live}`;
+}
+
+/* Personal planning rules (first class per weekday, class blocks).
+   tivi/rules.local.json holds the real values and stays out of git;
+   rules.example.json is the fallback. */
+export async function loadTiviRules() {
+  for (const f of ["rules.local.json", "rules.example.json"]) {
+    try { return JSON.parse(await fs.readFile(path.join(TIVI_DIR, f), "utf8")); }
+    catch { /* missing or invalid: try the next file */ }
+  }
+  return { firstClass: {}, classBlocks: {} };
 }

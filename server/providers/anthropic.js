@@ -80,6 +80,45 @@ export async function chat({ model, systemPrompt, systemParts, messages, apiKey,
   }
 }
 
+/* Streaming chat for TIVI's live reply. Adaptive thinking with summarized
+   display, so the "TIVI's thinking" disclosure has readable content:
+   thinking deltas → onReasoning, text deltas → onText. */
+export async function stream({ model, systemParts, systemPrompt, messages, apiKey, attachments }, { onText, onReasoning, signal } = {}) {
+  if (!apiKey) return { error: "TIVI isn't linked to Claude yet. Add your Anthropic API key in Settings → AI." };
+  const client = new Anthropic({ apiKey });
+  const system = systemParts
+    ? [
+        { type: "text", text: systemParts.stable, cache_control: { type: "ephemeral" } },
+        { type: "text", text: systemParts.live },
+      ]
+    : systemPrompt;
+  let text = "";
+  try {
+    const s = client.beta.messages.stream({
+      model: model || DEFAULT_MODEL,
+      max_tokens: 16000,
+      thinking: { type: "adaptive", display: "summarized" },
+      output_config: { effort: "medium" },
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system,
+      messages: withAttachments(messages, attachments),
+    }, { signal });
+    for await (const event of s) {
+      if (event.type !== "content_block_delta") continue;
+      if (event.delta.type === "text_delta") { text += event.delta.text; onText && onText(event.delta.text); }
+      else if (event.delta.type === "thinking_delta" && onReasoning) onReasoning(event.delta.thinking);
+    }
+    const response = await s.finalMessage();
+    if (response.stop_reason === "refusal") return { error: "Claude declined to answer that one. Try rephrasing your request." };
+    if (!text.trim()) return { error: "Claude returned an empty reply. Try again." };
+    return { text };
+  } catch (e) {
+    if (signal && signal.aborted) return { aborted: true, text };
+    return { error: friendlyError(e) };
+  }
+}
+
 export async function testConnection({ apiKey, model }) {
   if (!apiKey) return { ok: false, error: "No Claude API key linked yet." };
   try {

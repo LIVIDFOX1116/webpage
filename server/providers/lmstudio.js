@@ -7,6 +7,7 @@
    -> { text } or { error }
 ════════════════════════════════════════ */
 import { withOpenAIAttachments, isNoVisionError } from "../attachments.js";
+import { readSSE } from "./stream-util.js";
 
 const DEFAULT_BASE = "http://localhost:1234/v1";
 
@@ -83,6 +84,85 @@ function withNoThink(messages) {
   return out;
 }
 
+/* Turn an LM Studio error message into advice the user can act on. */
+function friendly(msg, { base, useModel, hasImages, network }) {
+  if (network) return NOT_RUNNING(base);
+  if (hasImages && isNoVisionError(msg)) {
+    return `"${useModel}" can't read images. Load a vision model in LM Studio (one with an eye icon, e.g. Gemma or Qwen VL), or attach a PDF/text file instead.`;
+  }
+  if (/context|n_ctx|too long|exceed/i.test(String(msg))) {
+    return `The model's context window is too small for TIVI. In LM Studio, reload "${useModel}" with a context length of at least 16384 tokens.`;
+  }
+  return String(msg);
+}
+
+/* Streaming chat for TIVI's live reply: content deltas go to onText,
+   reasoning_content (when LM Studio splits it out) to onReasoning. If the
+   stream ends with no answer (a thinking model ran out of room), it falls
+   back to one non-streamed retry with thinking switched off. */
+export async function stream({ model, systemPrompt, messages, baseUrl, attachments }, { onText, onReasoning, signal } = {}) {
+  messages = withOpenAIAttachments(messages, attachments, { maxChars: DOC_CHAR_BUDGET });
+  const hasImages = (attachments || []).some(a => a.kind === "image");
+  const base = baseUrl || DEFAULT_BASE;
+  let useModel = model;
+  if (!useModel) {
+    try { useModel = (await listModels({ baseUrl: base }))[0]; }
+    catch { return { error: NOT_RUNNING(base) }; }
+    if (!useModel) return { error: "LM Studio is running but no chat model is loaded. Load one in LM Studio, then try again." };
+  }
+  const full = [{ role: "system", content: systemPrompt }, ...messages];
+  const t0 = Date.now();
+  let res;
+  try {
+    res = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: useModel, messages: full, temperature: 0.4, max_tokens: MAX_TOKENS,
+        reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false },
+        stream: true,
+      }),
+    });
+  } catch (e) {
+    if (signal && signal.aborted) return { aborted: true, text: "" };
+    return { error: NOT_RUNNING(base) };
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    return { error: friendly(data.error?.message || data.error || `LM Studio request failed (${res.status}).`, { base, useModel, hasImages }) };
+  }
+  let text = "", finish = null;
+  try {
+    await readSSE(res, (chunk) => {
+      const choice = chunk.choices?.[0];
+      if (!choice) return;
+      const d = choice.delta || {};
+      const reasoning = d.reasoning_content || d.reasoning;
+      if (reasoning && onReasoning) onReasoning(reasoning);
+      if (d.content) { text += d.content; onText && onText(d.content); }
+      if (choice.finish_reason) finish = choice.finish_reason;
+    });
+  } catch (e) {
+    if (signal && signal.aborted) return { aborted: true, text };
+    return { error: "The connection to LM Studio dropped mid-reply. Try again." };
+  }
+  let retried = false;
+  if (!stripThinking(text) && !(signal && signal.aborted)) {
+    retried = true;
+    const r = await complete(base, useModel, [{ role: "system", content: systemPrompt }, ...withNoThink(messages)], RETRY_MAX_TOKENS);
+    if (r.error) return { error: friendly(r.error, { base, useModel, hasImages, network: r.network }) };
+    if (!r.text) {
+      return { error: finish === "length" || r.finish === "length"
+        ? `The model ran out of room before answering (context window full). In LM Studio, reload "${useModel}" with a larger context length (16384 or more).`
+        : "LM Studio returned an empty reply. Try again, or pick a different model." };
+    }
+    text = r.text; onText && onText(r.text);
+  }
+  console.log(`[lmstudio] stream model=${useModel} ms=${Date.now() - t0} finish=${finish || "-"} retried=${retried ? "yes" : "no"}`);
+  return { text };
+}
+
 export async function chat({ model, systemPrompt, messages, baseUrl, attachments }) {
   messages = withOpenAIAttachments(messages, attachments, { maxChars: DOC_CHAR_BUDGET });
   const hasImages = (attachments || []).some(a => a.kind === "image");
@@ -103,17 +183,7 @@ export async function chat({ model, systemPrompt, messages, baseUrl, attachments
     r = await complete(base, useModel, [{ role: "system", content: systemPrompt }, ...withNoThink(messages)], RETRY_MAX_TOKENS);
   }
   console.log(`[lmstudio] model=${useModel} ms=${Date.now() - t0} finish=${r.finish || "-"} retried=${retried ? "yes" : "no"}`);
-  if (r.error) {
-    const msg = r.error;
-    if (r.network) return { error: NOT_RUNNING(base) };
-    if (hasImages && isNoVisionError(msg)) {
-      return { error: `"${useModel}" can't read images. Load a vision model in LM Studio (one with an eye icon, e.g. Gemma or Qwen VL), or attach a PDF/text file instead.` };
-    }
-    if (/context|n_ctx|too long|exceed/i.test(String(msg))) {
-      return { error: `The model's context window is too small for TIVI. In LM Studio, reload "${useModel}" with a context length of at least 16384 tokens.` };
-    }
-    return { error: String(msg) };
-  }
+  if (r.error) return { error: friendly(r.error, { base, useModel, hasImages, network: r.network }) };
   const choice = { finish_reason: r.finish };
   const text = r.text;
   if (!text) {
