@@ -1,0 +1,164 @@
+/* ════════════════════════════════════════
+   HORIZON TOKENS
+   Three inputs per theme: --base-h (neutral hue), --accent-h, contrast.
+   Everything else is generated in OKLCH. TIVI's hue (192, aurora teal)
+   is reserved for AI content and is never offered as an accent.
+════════════════════════════════════════ */
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@property --fill { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+:root {
+  --base-h: 70;
+  --accent-h: 42;
+  --tivi-h: 192;
+  --nc: 0.010;               /* neutral chroma */
+
+  /* Type */
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --t-xs: 0.75rem; --t-sm: 0.8125rem; --t-md: 0.875rem; --t-lg: 1rem;
+  --t-xl: 1.25rem; --t-2xl: 1.75rem; --t-3xl: 2.5rem;
+
+  /* Radius */
+  --radius: 0.625rem;
+  --r-sm: calc(var(--radius) - 4px);
+  --r-md: calc(var(--radius) - 2px);
+  --r-lg: var(--radius);
+  --r-xl: calc(var(--radius) + 4px);
+  --r-2xl: calc(var(--radius) + 10px);
+
+  /* Space */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px;
+
+  /* Layout */
+  --side-w: 232px; --side-w-min: 64px; --top-h: 52px; --rail-w: 380px; --tab-h: 64px;
+
+  /* Motion (research §2.4 shared token set) */
+  --dur-0: 0ms; --dur-1: 70ms; --dur-2: 110ms; --dur-3: 150ms; --dur-4: 240ms; --dur-5: 400ms;
+  --dur-loop: 2000ms;
+  --ease-out: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-enter: cubic-bezier(0, 0, 0.38, 0.9);
+  --ease-exit: cubic-bezier(0.2, 0, 1, 0.9);
+  /* light spring, ~10% overshoot, ~400ms */
+  --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%, 1.104 25.9%, 1.098 27.6%, 1.071 31.1%, 0.993 38.7%, 0.977 42.3%, 0.973 46%, 0.98 53.5%, 1.001 66.5%, 1.003 73.6%, 1);
+  --press-scale: 0.97; --enter-scale: 0.96; --pop-scale: 1.12; --shake-px: 6px; --nudge-px: 3px;
+}
+
+/* ── Dark (default) ── */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --n1: oklch(0.152 calc(var(--nc) * .6) var(--base-h));
+  --n2: oklch(0.178 calc(var(--nc) * .7) var(--base-h));
+  --n3: oklch(0.205 var(--nc) var(--base-h));
+  --n4: oklch(0.232 var(--nc) var(--base-h));
+  --n5: oklch(0.262 var(--nc) var(--base-h));
+  --n6: oklch(0.298 var(--nc) var(--base-h));
+  --n7: oklch(0.345 var(--nc) var(--base-h));
+  --n8: oklch(0.420 var(--nc) var(--base-h));
+  --n9: oklch(0.540 var(--nc) var(--base-h));
+  --n10: oklch(0.630 var(--nc) var(--base-h));
+  --n11: oklch(0.790 calc(var(--nc) * .8) var(--base-h));
+  --n12: oklch(0.950 calc(var(--nc) * .4) var(--base-h));
+
+  --a3: oklch(0.260 0.050 var(--accent-h));
+  --a4: oklch(0.310 0.075 var(--accent-h));
+  --a6: oklch(0.430 0.120 var(--accent-h));
+  --a9: oklch(0.720 0.165 var(--accent-h));
+  --a10: oklch(0.770 0.150 var(--accent-h));
+  --a11: oklch(0.820 0.120 var(--accent-h));
+  --on-accent: oklch(0.180 0.030 var(--accent-h));
+
+  --tivi: oklch(0.820 0.120 var(--tivi-h));
+  --tivi-strong: oklch(0.880 0.130 var(--tivi-h));
+  --tivi-soft: oklch(0.820 0.120 var(--tivi-h) / 0.10);
+  --tivi-line: oklch(0.820 0.120 var(--tivi-h) / 0.45);
+  --tivi-ink: oklch(0.900 0.080 var(--tivi-h));
+
+  --ok: oklch(0.780 0.140 150);
+  --warn: oklch(0.820 0.140 85);
+  --danger: oklch(0.700 0.170 25);
+  --danger-soft: oklch(0.700 0.170 25 / 0.14);
+
+  --line: oklch(1 0 0 / 0.08);
+  --line-strong: oklch(1 0 0 / 0.14);
+  --input-line: oklch(1 0 0 / 0.15);
+  --scrim: oklch(0 0 0 / 0.55);
+  --glass: oklch(0.180 calc(var(--nc) * .7) var(--base-h) / 0.62);
+  --glass-strong: oklch(0.170 calc(var(--nc) * .7) var(--base-h) / 0.82);
+  --shadow-pop: 0 0 0 1px var(--line-strong), 0 16px 48px oklch(0 0 0 / 0.45);
+}
+
+/* ── Light: warm paper ── */
+[data-theme="light"] {
+  color-scheme: light;
+  --n1: oklch(0.985 calc(var(--nc) * .5) var(--base-h));
+  --n2: oklch(0.970 calc(var(--nc) * .6) var(--base-h));
+  --n3: oklch(0.950 calc(var(--nc) * .8) var(--base-h));
+  --n4: oklch(0.925 var(--nc) var(--base-h));
+  --n5: oklch(0.900 var(--nc) var(--base-h));
+  --n6: oklch(0.870 var(--nc) var(--base-h));
+  --n7: oklch(0.825 var(--nc) var(--base-h));
+  --n8: oklch(0.750 var(--nc) var(--base-h));
+  --n9: oklch(0.600 var(--nc) var(--base-h));
+  --n10: oklch(0.520 var(--nc) var(--base-h));
+  --n11: oklch(0.420 var(--nc) var(--base-h));
+  --n12: oklch(0.200 var(--nc) var(--base-h));
+
+  --a3: oklch(0.950 0.030 var(--accent-h));
+  --a4: oklch(0.920 0.050 var(--accent-h));
+  --a6: oklch(0.830 0.090 var(--accent-h));
+  --a9: oklch(0.640 0.180 var(--accent-h));
+  --a10: oklch(0.590 0.180 var(--accent-h));
+  --a11: oklch(0.500 0.150 var(--accent-h));
+  --on-accent: oklch(0.990 0.010 var(--accent-h));
+
+  --tivi: oklch(0.560 0.100 var(--tivi-h));
+  --tivi-strong: oklch(0.480 0.100 var(--tivi-h));
+  --tivi-soft: oklch(0.600 0.110 var(--tivi-h) / 0.09);
+  --tivi-line: oklch(0.560 0.100 var(--tivi-h) / 0.50);
+  --tivi-ink: oklch(0.420 0.090 var(--tivi-h));
+
+  --ok: oklch(0.560 0.140 150);
+  --warn: oklch(0.600 0.140 70);
+  --danger: oklch(0.560 0.190 25);
+  --danger-soft: oklch(0.560 0.190 25 / 0.10);
+
+  --line: oklch(0 0 0 / 0.08);
+  --line-strong: oklch(0 0 0 / 0.14);
+  --input-line: oklch(0 0 0 / 0.16);
+  --scrim: oklch(0.2 0.01 var(--base-h) / 0.35);
+  --glass: oklch(0.985 calc(var(--nc) * .5) var(--base-h) / 0.66);
+  --glass-strong: oklch(0.985 calc(var(--nc) * .5) var(--base-h) / 0.86);
+  --shadow-pop: 0 0 0 1px var(--line-strong), 0 16px 40px oklch(0.3 0.02 var(--base-h) / 0.18);
+}
+
+/* ── Increase contrast: brighter text, solid outlines ── */
+[data-contrast="high"] { --line: var(--n8); --line-strong: var(--n9); --input-line: var(--n9); }
+[data-theme="dark"][data-contrast="high"] { --n10: oklch(0.74 var(--nc) var(--base-h)); --n11: oklch(0.88 var(--nc) var(--base-h)); --n12: oklch(0.99 0 0); }
+[data-theme="light"][data-contrast="high"] { --n10: oklch(0.40 var(--nc) var(--base-h)); --n11: oklch(0.30 var(--nc) var(--base-h)); --n12: oklch(0.10 0 0); }
+
+/* ── Reduce transparency: glass becomes solid ── */
+[data-solid="1"] { --glass: var(--n2); --glass-strong: var(--n2); }
+
+/* Wide-gamut displays get slightly richer accent and TIVI colours. */
+@media (color-gamut: p3) {
+  [data-theme="dark"] { --a9: oklch(0.730 0.190 var(--accent-h)); --tivi: oklch(0.830 0.145 var(--tivi-h)); }
+}
+
+/* Reduced motion: durations stay (opacity/colour aren't motion), transforms go. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --press-scale: 1; --enter-scale: 1; --pop-scale: 1; --shake-px: 0px; --nudge-px: 0px; }
+}
+[data-motion="off"] { --press-scale: 1; --enter-scale: 1; --pop-scale: 1; --shake-px: 0px; --nudge-px: 0px; }

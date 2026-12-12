@@ -565,6 +565,18 @@ app.delete("/api/memory", requireAuth, async (req, res) => {
 
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 
+/* ─── SINGLE-PAGE APP ───
+   The front end routes on the client (/today, /projects/:id, ...), so any
+   GET that isn't the API or a real file gets the shell. Old page URLs
+   redirect to their new routes so bookmarks keep working. */
+app.get("/login.html", (req, res) => res.redirect(301, "/login"));
+app.get("/signup.html", (req, res) => res.redirect(301, "/signup"));
+app.get("/project.html", (req, res) => {
+  const id = typeof req.query.id === "string" ? req.query.id.replace(/[^\w-]/g, "") : "";
+  res.redirect(301, id ? `/projects/${id}` : "/projects");
+});
+app.get(/^\/(?!api\/)[^.]*$/, (req, res) => res.sendFile(path.join(PUBLIC_DIR, "index.html")));
+
 /* Express 4 doesn't catch errors thrown by async route handlers. Log
    them instead of letting one failed request take the server down. */
 /* Oversized uploads → a clear JSON error instead of an HTML error page. */
