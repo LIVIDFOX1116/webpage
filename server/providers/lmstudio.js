@@ -8,7 +8,7 @@
 ════════════════════════════════════════ */
 import { withOpenAIAttachments, isNoVisionError } from "../attachments.js";
 import { readSSE } from "./stream-util.js";
-import { turnSchema, JSON_PROTOCOL_NOTE, createJsonTurnAdapter } from "./json-turn.js";
+import { turnSchema, jsonProtocolNote, createJsonTurnAdapter } from "./json-turn.js";
 
 // Structured output (json_schema) is on by default; LMSTUDIO_STRUCTURED=0 turns it off.
 const STRUCTURED = process.env.LMSTUDIO_STRUCTURED !== "0";
@@ -118,7 +118,7 @@ export async function stream({ model, systemPrompt, messages, baseUrl, attachmen
   // Structured mode: a strict per-turn JSON schema (live ids as enums), and the
   // streamed JSON is turned back into the line protocol before it reaches onText.
   let json = structured && STRUCTURED ? {
-    prompt: systemPrompt + JSON_PROTOCOL_NOTE,
+    prompt: systemPrompt + jsonProtocolNote(structured),
     format: { type: "json_schema", json_schema: { name: "tivi_turn", strict: true, schema: turnSchema(structured.aliases) } },
   } : null;
   const t0 = Date.now();
@@ -156,7 +156,7 @@ export async function stream({ model, systemPrompt, messages, baseUrl, attachmen
     const data = await res.json().catch(() => ({}));
     return { error: friendly(data.error?.message || data.error || `LM Studio request failed (${res.status}).`, { base, useModel, hasImages }) };
   }
-  const adapter = json && onText ? createJsonTurnAdapter(onText) : null;
+  const adapter = json && onText ? createJsonTurnAdapter(onText, { ids: Object.keys(structured.aliases?.byAlias || {}) }) : null;
   const out = adapter ? (d) => adapter.push(d) : onText;
   let text = "", finish = null;
   try {

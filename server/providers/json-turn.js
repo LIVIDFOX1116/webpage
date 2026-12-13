@@ -7,7 +7,11 @@
    the real ids in the live data (an enum), so the model can't make one up.
 
    The schema's property order is the generation order:
-     steps → say → proposals → memory
+     steps → proposals → say → memory
+   "say" comes after the proposals on purpose: written first, a small
+   model promises changes ("I'm breaking down your project…") and then
+   doesn't draft them. Written last, it can only sum up what it proposed.
+   The plan, status line and ghost cards still stream before it.
    createJsonTurnAdapter reads that JSON as it streams and re-emits the
    line protocol (STEP:/SAY:/PROPOSE:/MEMORY:), so the existing parser,
    server validation, ghosts and undo stay the single path for every model.
@@ -35,7 +39,8 @@ function changeSchema({ ids, phaseIds, projectIds }) {
       // A project created in this same reply is named by its title, so projectId stays open
       // when it isn't one of the live ids; the server resolves or rejects it.
       projectId: projectIds.length ? { anyOf: [{ type: "string", enum: projectIds }, { type: "string", maxLength: 120 }] } : { type: "string", maxLength: 120 },
-      phaseId: idField(phaseIds),
+      // One field for the phase: an existing phase id, or the exact title of a
+      // phase added in this same reply (an enum-only id can't name a new phase).
       phase: { type: "string", maxLength: 80 },
       title: { type: "string", maxLength: 160 },
       name: { type: "string", maxLength: 120 },
@@ -80,32 +85,43 @@ export function turnSchema(aliases) {
     type: "object",
     properties: {
       steps: { type: "array", maxItems: 5, items: { type: "string", maxLength: 160 } },
-      say: { type: "string", maxLength: 1200 },
       proposals: { type: "array", maxItems: 10, items: { anyOf: [change, askChoice] } },
+      say: { type: "string", maxLength: 1200 },
       memory: { type: "string", maxLength: 300 },
     },
-    required: ["steps", "say", "proposals"],
+    required: ["steps", "proposals", "say"],
     additionalProperties: false,
   };
 }
 
 /** Appended to the system prompt in structured mode: same content, JSON shape. */
-export const JSON_PROTOCOL_NOTE = `
+export const jsonProtocolNote = ({ today, week = [], classesToday } = {}) => `
 
 ===== OUTPUT FORMAT (structured) =====
 This server enforces a JSON reply instead of tagged lines. Same rules, mapped like this:
 - "steps": your STEP lines (2-5, verb first; [] when you are only answering).
-- "say": your SAY text for the user (1-2 short sentences; Markdown allowed).
-- "proposals": your PROPOSE objects, exactly the types and fields above (at most 10; [] when nothing should change).
+- "proposals": your PROPOSE objects, exactly the types and fields above (at most 10; [] when nothing should change). Every step that changes something needs its proposals here.
+- "say": written after the proposals: 1-2 short sentences for the user that sum up only the proposals above (or answer the question). Never mention a change you did not propose. Markdown allowed.
 - "memory": the MEMORY text, only when you learned something durable; otherwise leave it out.
-Target existing items only by their short id from the LIVE TIMELINE DATA. Never invent an id.`;
+- create_task: "phase" is the phase's id (ph4) for an existing phase of that project, or the exact title of a phase you add in this reply.
+Target existing items only by their short id from the LIVE TIMELINE DATA. Never invent an id.
+In "say" and "steps", name items by their title. Never show an id (w3, t17) to the user.
+Don't propose a change that sets a field to the value it already has.
+If the user asks you to change something, "proposals" must contain that change, or "say" must explain why you didn't. Never write "Done" or "I've moved": the user still has to keep each change.${today ? `
+Today is ${today}. Today's classes: ${classesToday && classesToday.length ? classesToday.join(", ") : "none"}.` : ""}${week.length ? `
+Next 7 days: ${week.join(", ")}. Use these exact dates for weekday names ("Wednesday" = the Wed date listed here). Class times come only from this list; never name a class or invent one..` : ""}`;
 
 /* ─── Streaming JSON → line protocol ───
    A small incremental scanner for exactly this schema. It tracks the
    container stack and the current key, streams the characters of "say"
    as they arrive, and emits each step, proposal and memory when its
    value closes. Unknown keys are skipped. */
-export function createJsonTurnAdapter(emit) {
+export function createJsonTurnAdapter(emit, { ids = [] } = {}) {
+  // Live short ids must never reach the user's text: "(w4)" or a bare "t17".
+  const idSet = new Set(ids.map((x) => x.toLowerCase()));
+  const ID_RE = /\s?\(\s*((?:w|p|ph|t)\d+)\s*\)|\b((?:w|p|ph|t)\d+)\b/gi;
+  const scrub = (s) => (idSet.size ? s.replace(ID_RE, (m, a, b) => (idSet.has((a || b).toLowerCase()) ? "" : m)) : s);
+  let held = ""; // say text held back until a word ends, so an id is never split across chunks
   const stack = [];          // { t: "obj" | "arr", key: string|null, i: number }
   let inStr = false, esc = false, uni = null; // string state; uni collects \uXXXX digits
   let strBuf = "";           // decoded text of the current string
@@ -129,16 +145,33 @@ export function createJsonTurnAdapter(emit) {
   function onStringDone() {
     if (isKey) { lastKey = strBuf; isKey = false; return; }
     if (at("steps", "*")) { const s = strBuf.trim(); if (s) emit(`STEP: ${s.replace(/\s*\n\s*/g, " ")}\n`); }
-    else if (at("say")) { if (sayOpen) emit("\n"); sayOpen = false; sayDone = true; }
+    else if (at("say")) { sayFlush(); if (sayOpen) emit("\n"); sayOpen = false; sayDone = true; }
     else if (at("memory")) { const m = strBuf.trim(); if (m) emit(`MEMORY: ${JSON.stringify({ text: m })}\n`); }
     valueEnd();
   }
-  function sayChars(s) {
+  let space = false; // a trailing space held back until the next text shows whether it belongs
+  function sayOut(s) {
+    // Removing an id can leave two spaces, or a space before "**" / punctuation
+    // ("**Fee (w4)**" → "**Fee**"), also across a flush boundary.
+    s = s.replace(/\*\*\s*\*\*/g, "").replace(/ {2,}/g, " ").replace(/ +(?=[.,;:!?)]|\*\*(?:\s|$))/g, "");
+    if (!s) return;
+    if (space && !/^(?:[ .,;:!?)]|\*\*(?:\s|$))/.test(s)) s = " " + s;
+    space = / $/.test(s);
+    if (space) s = s.slice(0, -1);
     if (!s) return;
     if (!sayOpen) { emit("SAY: "); sayOpen = true; }
     // A newline inside the answer starts a new SAY line, keeping one paragraph per line.
     emit(s.replace(/\n/g, "\nSAY: "));
   }
+  function sayChars(s) {
+    held += s;
+    // Flush up to the last word boundary; keep a trailing partial word back.
+    const cut = Math.max(held.lastIndexOf(" "), held.lastIndexOf("\n"), held.lastIndexOf(")"));
+    if (cut < 0) return;
+    sayOut(scrub(held.slice(0, cut + 1)));
+    held = held.slice(cut + 1);
+  }
+  function sayFlush() { if (held) { sayOut(scrub(held)); held = ""; } }
 
   function feedChar(ch) {
     if (capture) capture.raw += ch;
@@ -190,6 +223,6 @@ export function createJsonTurnAdapter(emit) {
 
   return {
     push(chunk) { for (const ch of chunk) { const top = stack[stack.length - 1]; if (top && top.literal && /[,}\]]/.test(ch)) top.literal = false; feedChar(ch); } },
-    end() { if (sayOpen) { emit("\n"); sayOpen = false; } },
+    end() { sayFlush(); if (sayOpen) { emit("\n"); sayOpen = false; } },
   };
 }

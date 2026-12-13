@@ -64,11 +64,39 @@ test("schema: existing-item ids are limited to the live short ids", () => {
   const s = turnSchema(aliases);
   const change = s.properties.proposals.items.anyOf[0];
   assert.deepEqual(change.properties.id.enum, ["w1", "w2", "p1", "ph1", "t1"]);
-  assert.deepEqual(change.properties.phaseId.enum, ["ph1"]);
+  assert.equal(change.properties.phaseId, undefined, "phase is one field: id or new title");
+  assert.equal(change.properties.phase.type, "string");
   assert.equal(change.additionalProperties, false);
-  assert.deepEqual(s.required, ["steps", "say", "proposals"]);
+  assert.deepEqual(s.required, ["steps", "proposals", "say"]);
+  assert.deepEqual(Object.keys(s.properties), ["steps", "proposals", "say", "memory"], "say is generated after the proposals");
   assert.equal(s.properties.proposals.maxItems, 10);
   // With no data yet, ids fall back to a plain string (an empty enum is invalid).
   const empty = turnSchema({ byAlias: {} }).properties.proposals.items.anyOf[0];
   assert.deepEqual(empty.properties.id, { type: "string" });
+});
+
+test("live ids are scrubbed from the streamed answer, other words untouched", () => {
+  let out = "";
+  const a = createJsonTurnAdapter((s) => (out += s), { ids: ["w4", "t2"] });
+  const json = JSON.stringify({ steps: [], proposals: [], say: "Pay the fee (w4) and finish t2 now; w9 and the t2000 GPU stay." });
+  for (const c of json.match(/.{1,3}/g)) a.push(c);
+  a.end();
+  assert.equal(out, "SAY: Pay the fee and finish now; w9 and the t2000 GPU stay.\n");
+});
+
+test("scrubbing an id inside bold keeps the Markdown intact", () => {
+  let out = "";
+  const a = createJsonTurnAdapter((s) => (out += s), { ids: ["w2"] });
+  const json = JSON.stringify({ steps: [], proposals: [], say: "1. **CUDA kickoff (w2)** is overdue." });
+  for (const c of json.match(/.{1,2}/g)) a.push(c);
+  a.end();
+  assert.equal(out, "SAY: 1. **CUDA kickoff** is overdue.\n");
+});
+
+test("an id that was the whole bold text leaves no empty ****", () => {
+  let out = "";
+  const a = createJsonTurnAdapter((s) => (out += s), { ids: ["w3"] });
+  for (const c of JSON.stringify({ steps: [], proposals: [], say: "1. **w3** (High): Collect deadlines." }).match(/.{1,4}/g)) a.push(c);
+  a.end();
+  assert.equal(out, "SAY: 1. (High): Collect deadlines.\n");
 });

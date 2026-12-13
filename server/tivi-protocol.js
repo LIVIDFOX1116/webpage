@@ -310,6 +310,9 @@ export function normalizeProposal(raw) {
   if (o.phase_id && !o.phaseId) o.phaseId = o.phase_id;
   if (o.project_id && !o.projectId) o.projectId = o.project_id;
   if (o.date && !o.due && !o.deadline) { if (/task/.test(o.type)) o.due = o.date; else o.deadline = o.date; }
+  // Work items and projects use "deadline", tasks use "due": small models mix them up.
+  if (/task/.test(o.type)) { if (o.deadline && !o.due) { o.due = o.deadline; delete o.deadline; } }
+  else if (/work|project/.test(o.type) && o.due && !o.deadline) { o.deadline = o.due; delete o.due; }
   // Legacy shapes: the existing item was named by title.
   if (["update_work", "complete_work", "delete_work"].includes(o.type) && !o.id && o.title) {
     o.id = o.title; o.title = o.new_title; o.legacyTitle = true;
@@ -376,6 +379,17 @@ function diffFields(current, fields, map = {}) {
 export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
   const o = normalizeProposal(raw);
   if (!o || !o.type) return { ok: false, reason: "TIVI suggested something without a type." };
+  // The short id's prefix says what kind of item it is (w = work, t = task,
+  // p = project). Small models pair the right id with the wrong verb
+  // ("update_task" on w2): correct the verb, keep the action and fields.
+  const KIND = { w: "work", t: "task", p: "project" };
+  const m = /^(update|complete|delete)_(work|task|project)$/.exec(o.type);
+  const k = typeof o.id === "string" && /^(w|t|p)\d+$/i.exec(o.id.trim());
+  if (m && k && ctx.aliases?.byAlias?.[o.id.trim().toLowerCase()] && KIND[k[1].toLowerCase()] !== m[2] && !(m[1] === "complete" && k[1].toLowerCase() === "p")) {
+    o.type = `${m[1]}_${KIND[k[1].toLowerCase()]}`;
+    if (o.type.endsWith("_task")) { if (o.deadline && !o.due) { o.due = o.deadline; delete o.deadline; } }
+    else if (o.due && !o.deadline) { o.deadline = o.due; delete o.due; }
+  }
   const { db, userId: u, rules } = ctx;
   const now = ctx.now || new Date();
   const today = ymd(now);
@@ -383,6 +397,8 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
   const why = str(o.why, 240);
   const p = { pid, type: o.type, fields: {}, why, warnings, tierReasons, diff: [], ghost: null };
   const fail = (reason) => ({ ok: false, reason });
+  // A change that sets fields to the values they already have is harmless: drop it quietly.
+  const noop = (reason) => ({ ok: false, reason, noop: true });
   const pri = (v) => PRIORITY[str(v, 10).toLowerCase()];
   const fuzzy = (r) => { if (r && r.byTitle) warnings.push("Matched by name: check it's the right item"); };
 
@@ -424,7 +440,7 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
       if (o.priority && pri(o.priority)) p.fields.priority = pri(o.priority);
       if ("notes" in o) p.fields.notes = str(o.notes, 2000);
       p.diff = diffFields(w, p.fields);
-      if (!p.diff.length) return fail(`TIVI's change to "${w.title}" doesn't change anything.`);
+      if (!p.diff.length) return noop(`TIVI's change to "${w.title}" doesn't change anything.`);
       if (w.priority === "high" && "deadline" in p.fields) tierReasons.push("Moves a 🚩 flagged item");
       p.label = `Update "${w.title}": ${p.diff.map(d => `${d.label.toLowerCase()} ${d.to ?? "none"}`).join(", ")}`;
       if ("deadline" in p.fields && p.fields.deadline) p.ghost = { date: p.fields.deadline, oldDate: w.deadline || null, title: p.fields.title || w.title, label: "Work", kind: "work", targetId: r.id, action: "move" };
@@ -453,7 +469,7 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
       if ("description" in o) p.fields.description = str(o.description, 2000);
       if ("deadline" in o) { const d = cleanDate(o.deadline, warnings, today); if (d.error) return fail(d.error); p.fields.deadline = d.value; }
       p.diff = diffFields(pr, p.fields);
-      if (!p.diff.length) return fail(`TIVI's change to "${pr.name}" doesn't change anything.`);
+      if (!p.diff.length) return noop(`TIVI's change to "${pr.name}" doesn't change anything.`);
       if ("deadline" in p.fields) tierReasons.push("Changes a project deadline");
       p.label = `Update project "${pr.name}": ${p.diff.map(d => `${d.label.toLowerCase()} ${d.to ?? "none"}`).join(", ")}`;
       if (p.fields.deadline) p.ghost = { date: p.fields.deadline, oldDate: pr.deadline || null, title: pr.name, label: "Project deadline", kind: "project", targetId: r.id, action: "move" };
@@ -482,6 +498,8 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
         if (p.projectId && (getProject(db, u, p.projectId).phases || []).some(ph => ph.title.toLowerCase() === title.toLowerCase())) return fail(`"${projectName}" already has a phase "${title}".`);
         p.fields.title = title;
         p.label = `Add phase "${title}" to ${projectName}`;
+        // Remember the newest phase per project: a task in this reply may point at it.
+        if (!nested) (ctx.pendingPhases ||= new Map()).set(p.projectId || p.projectRef, title);
         break;
       }
       if (o.type === "add_reference") {
@@ -500,11 +518,20 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
       if ("due" in o) { const d = cleanDate(o.due, warnings, today); if (d.error) return fail(d.error); p.fields.due = d.value; }
       p.fields.priority = pri(o.priority) || "med";
       let phaseName = str(o.phaseTitle, 120);
-      if (o.phaseId && p.projectId) {
-        const ph = resolve(o.phaseId, "phase", ctx);
+      // The phase may come as an id (ph4) in phaseId or in phase/phaseTitle.
+      const phaseRef = str(o.phaseId, 120) || (/^ph\d+$/i.test(phaseName) ? phaseName : "");
+      if (phaseRef && /^ph\d+$/i.test(phaseRef)) {
+        const ph = p.projectId && resolve(phaseRef, "phase", ctx);
         if (ph && getPhase(db, u, ph.id).project.id === p.projectId) { p.phaseId = ph.id; phaseName = getPhase(db, u, ph.id).phase.title; }
-        else if (!phaseName) phaseName = str(o.phaseId, 120); // a phase title in the id field
-      }
+        else {
+          // An id that isn't a phase of this project is never used as a title.
+          // Small models point a task at a phase they just added by reusing an
+          // old id: use the newest phase proposed for this project in this reply.
+          const pending = ctx.pendingPhases && ctx.pendingPhases.get(p.projectId || p.projectRef);
+          if (pending) phaseName = pending;
+          else if (phaseName === phaseRef || !phaseName) return fail(`"${phaseRef}" isn't a phase of ${projectName}.`);
+        }
+      } else if (o.phaseId && !phaseName) phaseName = str(o.phaseId, 120); // a phase title in the id field
       if (!p.phaseId) p.phaseTitle = phaseName || "";
       p.label = `${p.fields.priority === "high" ? "🚩 " : ""}New task "${title}" → ${projectName}${phaseName ? ` / ${phaseName}` : ""}${p.fields.due ? ` · due ${p.fields.due}` : ""}`;
       if (p.fields.due) p.ghost = { date: p.fields.due, title, label: projectName, kind: "task" };
@@ -534,7 +561,7 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
       if ("due" in o) { const d = cleanDate(o.due, warnings, today); if (d.error) return fail(d.error); p.fields.due = d.value; }
       if (o.priority && pri(o.priority)) p.fields.priority = pri(o.priority);
       p.diff = diffFields(task, p.fields);
-      if (!p.diff.length) return fail(`TIVI's change to "${task.title}" doesn't change anything.`);
+      if (!p.diff.length) return noop(`TIVI's change to "${task.title}" doesn't change anything.`);
       if (task.priority === "high" && "due" in p.fields) tierReasons.push("Moves a 🚩 flagged item");
       p.label = `Update "${task.title}" (${project.name}): ${p.diff.map(d => `${d.label.toLowerCase()} ${d.to ?? "none"}`).join(", ")}`;
       if (p.fields.due) p.ghost = { date: p.fields.due, oldDate: task.due || null, title: p.fields.title || task.title, label: project.name, kind: "task", targetId: r.id, action: "move" };

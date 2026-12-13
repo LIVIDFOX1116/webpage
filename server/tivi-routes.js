@@ -97,12 +97,15 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
       const proposals = [];
       const plan = [];
       let say = "", textStarted = false, reasoningStarted = false, memory = null, dropped = 0, seq = 0;
+      const noops = []; // changes that set values already there: quiet unless nothing else was proposed
 
       const addProposal = (raw) => {
         if (proposals.length >= MAX_PROPOSALS) { dropped++; send("PROPOSAL_DROPPED", { reason: `TIVI proposed more than ${MAX_PROPOSALS} changes. Ask for the rest after reviewing these.` }); return; }
         if (raw && raw.invalid) { dropped++; send("PROPOSAL_DROPPED", { reason: "TIVI wrote a change I couldn't read." }); return; }
         const pid = `q${++seq}`;
         const v = validateProposal(raw, ctx, { pid });
+        if (!v.ok) console.log(`[tivi] rejected ${JSON.stringify(raw).slice(0, 300)}: ${v.reason}`);
+        if (!v.ok && v.noop) { noops.push(v.reason); return; }
         if (!v.ok) { dropped++; send("PROPOSAL_DROPPED", { reason: v.reason }); return; }
         proposals.push(v.proposal);
         ctx.proposalsByPid.set(pid, v.proposal);
@@ -137,7 +140,7 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
 
       const result = await (provider.stream
         ? provider.stream(
-            { ...(await providerCreds(providerName, req.user)), model: prefs.aiModel, systemPrompt: `${stable}\n\n${live}`, systemParts: { stable, live }, messages, attachments, structured: { aliases } },
+            { ...(await providerCreds(providerName, req.user)), model: prefs.aiModel, systemPrompt: `${stable}\n\n${live}`, systemParts: { stable, live }, messages, attachments, structured: { aliases, ...dateHelp(rules) } },
             { onText: (d) => splitter.push(d), onReasoning: (r) => splitter.push(`<think>${r}</think>`), signal: ctrl.signal },
           )
         : provider.chat({ ...(await providerCreds(providerName, req.user)), model: prefs.aiModel, systemPrompt: `${stable}\n\n${live}`, systemParts: { stable, live }, messages, attachments })
@@ -152,6 +155,16 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
         send("RUN_ERROR", { message: result.error });
         await withDb(async (d) => log(d, u, "turn_error", { turnId, error: result.error }));
         return;
+      }
+
+      // Honesty guard: with nothing proposed, say why, so a reply like "Done,
+      // I've moved it" never stands alone over zero changes.
+      if (!proposals.length && !result.aborted) {
+        noops.forEach((reason) => { dropped++; send("PROPOSAL_DROPPED", { reason }); });
+        if (!noops.length && !dropped && claimsChange(say)) {
+          dropped++;
+          send("PROPOSAL_DROPPED", { reason: "TIVI described a change but didn't draft one. Nothing was changed: ask again, or say exactly what to change." });
+        }
       }
 
       // Persist the turn so its proposals can be applied, then finish.
@@ -301,4 +314,25 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
     const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
     res.json({ log: ((db.tiviLog || {})[req.user.id] || []).slice(-limit).reverse() });
   });
+}
+
+
+/* Does the reply claim a change was made? ("Done.", "I've moved…", "I added…") */
+export function claimsChange(text) {
+  return /\b(done|all set)\b[.!]|\bI(?:'ve| have)?\s+(?:now\s+)?(?:moved|added|created|updated|scheduled|rescheduled|set|changed|deleted|removed|marked|completed|broken|split|flagged|renamed|pushed)\b/i.test(String(text || ""));
+}
+
+/* Date facts a small model shouldn't compute itself: today, the next 7 days
+   by weekday, and today's class blocks from the rules file. */
+export function dateHelp(rules, now = new Date()) {
+  const iso = (d) => d.toLocaleDateString("en-CA");
+  const wd = (d, style = "long") => d.toLocaleDateString("en-US", { weekday: style });
+  const week = [];
+  const classesOn = (d) => (rules && rules.classBlocks && rules.classBlocks[wd(d, "short")]) || [];
+  for (let i = 1; i <= 7; i++) {
+    const d = new Date(now); d.setDate(d.getDate() + i);
+    const c = classesOn(d);
+    week.push(`${wd(d, "short")} ${iso(d)} (${c.length ? `classes ${c.join(", ")}` : "no classes"})`);
+  }
+  return { today: `${wd(now)} ${iso(now)}`, week, classesToday: classesOn(now) };
 }

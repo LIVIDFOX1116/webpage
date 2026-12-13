@@ -108,3 +108,17 @@ test("a streamed turn: status, text, plan, validated proposals, then apply / und
   const logEvents = (await api("/api/tivi/log")).data.log.map(l => l.event);
   for (const e of ["turn", "applied", "undone", "rejected", "restored_turn"]) assert.ok(logEvents.includes(e), `log has ${e}`);
 });
+
+test("honesty helpers: change claims and date facts", async () => {
+  const { claimsChange, dateHelp } = await import("../server/tivi-routes.js");
+  assert.equal(claimsChange("Done. I've moved the CUDA kickoff to Wednesday."), true);
+  assert.equal(claimsChange("I added two focus blocks."), true);
+  assert.equal(claimsChange("Keep this draft and I'll move it."), false);
+  assert.equal(claimsChange("Three things are slipping."), false);
+  const h = dateHelp({ classBlocks: { Mon: ["08:00-12:50"] } }, new Date(2026, 11, 14, 9));
+  assert.equal(h.today, "Monday 2026-12-14");
+  assert.deepEqual(h.classesToday, ["08:00-12:50"]);
+  assert.equal(h.week[0], "Tue 2026-12-15 (no classes)");
+  assert.equal(h.week[1], "Wed 2026-12-16 (no classes)");
+  assert.equal(h.week[6], "Mon 2026-12-21 (classes 08:00-12:50)");
+});

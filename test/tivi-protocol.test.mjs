@@ -162,3 +162,55 @@ test("ask_choice validates its options", () => {
   assert.equal(v.proposal.choices.length, 1);
   assert.equal(v.proposal.tier, 2);
 });
+
+test("task phase: own phase id, another project's id, and a phase added in the same reply", () => {
+  const db = fixture();
+  db.projects.u.push({ id: "P-2", type: "project", name: "Exams", deadline: null, phases: [], references: [] });
+  // p1 = Game Jam (ph1 = Build), p2 = Exams (no phases)
+  let ctx = ctxFor(db);
+  let v = validateProposal({ type: "create_task", projectId: "p1", phase: "ph1", title: "Jump", why: "x" }, ctx, { pid: "q1" });
+  assert.ok(v.ok, v.reason);
+  assert.equal(v.proposal.phaseId, "PH-1", "an existing phase id of this project");
+
+  // ph1 belongs to Game Jam, not Exams: never used as a phase *title*.
+  v = validateProposal({ type: "create_task", projectId: "p2", phase: "ph1", title: "Paper 1", why: "x" }, ctx, { pid: "q2" });
+  assert.equal(v.ok, false);
+  assert.match(v.reason, /isn't a phase of Exams/);
+
+  // After add_phase in the same reply, a stray id goes to that new phase.
+  ctx = ctxFor(db);
+  assert.ok(validateProposal({ type: "add_phase", projectId: "p2", title: "Past papers", why: "x" }, ctx, { pid: "q3" }).ok);
+  v = validateProposal({ type: "create_task", projectId: "p2", phaseId: "ph1", title: "Paper 1", why: "x" }, ctx, { pid: "q4" });
+  assert.ok(v.ok, v.reason);
+  assert.equal(v.proposal.phaseTitle, "Past papers");
+  assert.ok(!v.proposal.phaseId);
+  // A real title still works as before.
+  v = validateProposal({ type: "create_task", projectId: "p2", phase: "Past papers", title: "Paper 2", why: "x" }, ctx, { pid: "q5" });
+  assert.equal(v.proposal.phaseTitle, "Past papers");
+});
+
+test("a change that changes nothing is a quiet no-op, not a warning", () => {
+  const db = fixture();
+  const v = validateProposal({ type: "update_work", id: "w2", priority: "high", why: "x" }, ctxFor(db), { pid: "q1" });
+  assert.equal(v.ok, false);
+  assert.equal(v.noop, true);
+});
+
+test("due and deadline are mapped to the field each item type has", () => {
+  const db = fixture();
+  let v = validateProposal({ type: "update_work", id: "w1", due: "2030-01-04", why: "x" }, ctxFor(db), { pid: "q1" });
+  assert.ok(v.ok, v.reason);
+  assert.deepEqual(v.proposal.diff.map(d => [d.field, d.to]), [["deadline", "2030-01-04"]]);
+  v = validateProposal({ type: "update_task", id: "t1", deadline: "2030-01-06", why: "x" }, ctxFor(db), { pid: "q2" });
+  assert.ok(v.ok, v.reason);
+  assert.deepEqual(v.proposal.diff.map(d => [d.field, d.to]), [["due", "2030-01-06"]]);
+});
+
+test("the id's prefix corrects a mismatched verb (update_task on a work item)", () => {
+  const db = fixture();
+  const v = validateProposal({ type: "update_task", id: "w1", due: "2030-01-04", why: "x" }, ctxFor(db), { pid: "q1" });
+  assert.ok(v.ok, v.reason);
+  assert.equal(v.proposal.type, "update_work");
+  assert.equal(v.proposal.targetId, "W-A");
+  assert.deepEqual(v.proposal.diff.map(d => [d.field, d.to]), [["deadline", "2030-01-04"]]);
+});
