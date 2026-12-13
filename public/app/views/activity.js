@@ -5,6 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 import { useStore, allItems } from "../store.js";
 import { today, addDays, ds, parse, startOfWeek, MONTHS, relDay, hhmm, DOW } from "../dates.js";
 import { get } from "../api.js";
+import { Num } from "../components.js";
 
 export function ActivityView() {
   const s = useStore((st) => ({ work: st.work, projects: st.projects }));
@@ -29,9 +30,9 @@ export function ActivityView() {
   return html`<div class="activity">
     <header class="page-head"><div><h1>Activity</h1><p class="lede">What you've finished. Not a scoreboard, just a record.</p></div></header>
     <div class="stats">
-      <div class="stat"><span class="stat-n mono">${streak}</span><span class="stat-l">day streak</span></div>
-      <div class="stat"><span class="stat-n mono">${week}</span><span class="stat-l">done this week</span></div>
-      <div class="stat"><span class="stat-n mono">${total}</span><span class="stat-l">done in all</span></div>
+      <div class="stat"><${Num} cls="stat-n mono" value=${streak} /><span class="stat-l">day streak</span></div>
+      <div class="stat"><${Num} cls="stat-n mono" value=${week} /><span class="stat-l">done this week</span></div>
+      <div class="stat"><${Num} cls="stat-n mono" value=${total} /><span class="stat-l">done in all</span></div>
     </div>
     <section class="heat-sec">
       <div class="sec-head"><h2>Last six months</h2><span class="grow"></span><button class="link-btn" aria-pressed=${asTable} onClick=${() => setAsTable(!asTable)}>${asTable ? "Show heatmap" : "Show as table"}</button></div>

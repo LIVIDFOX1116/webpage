@@ -2,9 +2,9 @@
    The card's title morphs into the page header through a view transition. */
 import { html } from "../html.js";
 import { useState, useRef, useEffect } from "preact/hooks";
-import { useStore, setUi, addProject, updateProject, deleteProject, editPhases, addTask, newId, allItems } from "../store.js";
+import { useStore, setUi, addProject, updateProject, deleteProject, editPhases, addTask, moveTask, findItem, newId, allItems } from "../store.js";
 import { navigate } from "../router.js";
-import { Icon, confirmDialog, toast } from "../ui.js";
+import { Icon, confirmDialog, toast, announce, nudge as bump } from "../ui.js";
 import { relDay, today, parseQuick } from "../dates.js";
 import { ItemRow, Empty, Ring, Bar, projectStats } from "../components.js";
 import { useOpen, ghostFor, projectGhosts, newProjects, GhostRow, GhostActions } from "../tivi/ghosts.js";
@@ -113,6 +113,54 @@ function Phase({ p, ph, idx, items, open, ghosts }) {
     editPhases(p.id, (phases) => phases.splice(phases.findIndex((y) => y.id === ph.id), 1));
   };
   const move = (dir) => editPhases(p.id, (phases) => { const i = phases.findIndex((y) => y.id === ph.id); const j = i + dir; if (j < 0 || j >= phases.length) return; [phases[i], phases[j]] = [phases[j], phases[i]]; phases.forEach((x, k) => (x.order = k)); });
+
+  /* ─── Reordering tasks: Alt+Arrow keys, or drag and drop ─── */
+  // The id of the stored task that follows `id` in this phase, skipping the one being moved.
+  const after = (id, movingId) => { const raw = (ph.tasks || []).filter((t) => t.id !== movingId); const k = raw.findIndex((t) => t.id === id); return k < 0 ? null : raw[k + 1]?.id ?? null; };
+  const rowEl = (key) => document.querySelector(`.row[data-key="${key}"]`);
+  const refocus = (key) => setTimeout(() => document.querySelector(`.row[data-key="${key}"] .row-title`)?.focus(), 40);
+  const nudge = (i) => (dir) => {
+    const item = tasks[i];
+    if (dir === "up" || dir === "down") {
+      const nb = tasks[i + (dir === "up" ? -1 : 1)];
+      // Done tasks always sit below open ones, so a task only moves within its own group.
+      if (!nb || nb.done !== item.done) { announce(`${item.title} is already ${dir === "up" ? "first" : "last"}.`); bump(rowEl(item.key), dir); return; }
+      moveTask(p.id, item.id, ph.id, dir === "up" ? nb.id : after(nb.id, item.id));
+      announce(`Moved ${dir}: ${item.title}, ${dir === "up" ? i : i + 2} of ${tasks.length}.`);
+    } else {
+      const phases = p.phases || [];
+      const to = phases[idx + (dir === "left" ? -1 : 1)];
+      if (!to) { announce(`${item.title} is already in the ${dir === "left" ? "first" : "last"} phase.`); bump(rowEl(item.key), dir); return; }
+      moveTask(p.id, item.id, to.id, null);
+      announce(`Moved ${item.title} to ${to.title}.`);
+    }
+    refocus(item.key);
+  };
+  const [hint, setHint] = useState(null); // { key, pos: "before" | "after" } | "end" | null
+  const dnd = {
+    onDragOver: (e) => {
+      if (!e.dataTransfer.types.includes("text/x-item")) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = "move";
+      const row = e.target.closest?.(".row[data-key]");
+      if (row && e.currentTarget.contains(row)) {
+        const r = row.getBoundingClientRect();
+        const pos = e.clientY < r.top + r.height / 2 ? "before" : "after";
+        if (hint?.key !== row.dataset.key || hint?.pos !== pos) setHint({ key: row.dataset.key, pos });
+      } else if (hint !== "end") setHint("end");
+    },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHint(null); },
+    onDrop: (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const h = hint; setHint(null);
+      const it = findItem(e.dataTransfer.getData("text/x-item"));
+      if (!it) return;
+      if (it.kind !== "task" || it.projectId !== p.id) { toast("Only this project's tasks can be dropped into its phases.", { tone: "warn" }); return; }
+      let before = null;
+      if (h && h !== "end") { const id = h.key.slice(2); before = h.pos === "before" ? id : after(id, it.id); }
+      moveTask(p.id, it.id, ph.id, before);
+      announce(`Moved ${it.title} to ${ph.title}.`);
+    },
+  };
   return html`<section class="phase" aria-label=${`Phase: ${ph.title}`}>
     <header class="phase-h">
       <span class="phase-n mono">${String(idx + 1).padStart(2, "0")}</span>
@@ -124,8 +172,10 @@ function Phase({ p, ph, idx, items, open, ghosts }) {
       </details>
     </header>
     <${Bar} value=${st.pct} label=${`${ph.title} progress`} />
-    <div class="phase-tasks">
-      ${tasks.map((i) => html`<${ItemRow} key=${i.key} item=${i} showProject=${false} ghost=${ghostFor(open, "task", i.id)} />`)}
+    <div class=${`phase-tasks ${hint === "end" ? "drop-end" : ""}`} ...${dnd}>
+      ${tasks.map((i, n) => html`<${ItemRow} key=${i.key} item=${i} showProject=${false} ghost=${ghostFor(open, "task", i.id)}
+          draggable onMove=${nudge(n)} dropHint=${hint && hint !== "end" && hint.key === i.key ? hint.pos : null} />`)}
+      ${tasks.length === 0 && html`<p class="hint phase-empty">Drop tasks here</p>`}
       ${ghosts.map(({ turn, p: g }) => html`<${GhostRow} key=${g.pid} turn=${turn} p=${g} />`)}
     </div>
     <form class="inline-add sm" onSubmit=${add}><${Icon} name="plus" size=${15} /><input value=${v} onInput=${(e) => setV(e.target.value)} placeholder="Add task…" aria-label=${`Add a task to ${ph.title}`} /></form>

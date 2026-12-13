@@ -1,6 +1,13 @@
 /* CALENDAR — month and week. Drag items between days; TIVI's ghosts sit on their dates. */
 import { html } from "../html.js";
-import { useState } from "preact/hooks";
+import { useState, useEffect } from "preact/hooks";
+
+const NARROW = "(max-width: 699px)";
+function useNarrow() {
+  const [n, setN] = useState(() => matchMedia(NARROW).matches);
+  useEffect(() => { const mq = matchMedia(NARROW); const f = () => setN(mq.matches); mq.addEventListener("change", f); return () => mq.removeEventListener("change", f); }, []);
+  return n;
+}
 import { useStore, allItems, setUi, findItem, updateItem, getState } from "../store.js";
 import { today, addDays, parse, ds, MONTHS, DOW, startOfWeek, longDay, relDay } from "../dates.js";
 import { Icon, Prio } from "../ui.js";
@@ -14,6 +21,9 @@ export function CalendarView() {
   const [mode, setMode] = useState(innerWidth < 700 ? "week" : "month");
   const [anchor, setAnchor] = useState(t);
   const [sel, setSel] = useState(t);
+  const narrow = useNarrow();
+  // On a phone the week view rolls: it starts at the anchor day (today by default), not on Sunday.
+  const weekStart = narrow ? anchor : startOfWeek(anchor);
   const items = allItems(s);
   const on = (d) => items.filter((i) => i.due === d);
   const shift = (n) => {
@@ -22,7 +32,7 @@ export function CalendarView() {
     setAnchor(ds(d));
   };
   const a = parse(anchor);
-  const title = mode === "month" ? `${MONTHS[a.getMonth()]} ${a.getFullYear()}` : (() => { const w = parse(startOfWeek(anchor)); const e = parse(addDays(startOfWeek(anchor), 6)); return `${MONTHS[w.getMonth()].slice(0, 3)} ${w.getDate()} – ${w.getMonth() !== e.getMonth() ? MONTHS[e.getMonth()].slice(0, 3) + " " : ""}${e.getDate()}, ${e.getFullYear()}`; })();
+  const title = mode === "month" ? `${MONTHS[a.getMonth()]} ${a.getFullYear()}` : (() => { const w = parse(weekStart); const e = parse(addDays(weekStart, 6)); return `${MONTHS[w.getMonth()].slice(0, 3)} ${w.getDate()} – ${w.getMonth() !== e.getMonth() ? MONTHS[e.getMonth()].slice(0, 3) + " " : ""}${e.getDate()}, ${e.getFullYear()}`; })();
 
   const days = [];
   if (mode === "month") {
@@ -30,7 +40,7 @@ export function CalendarView() {
     const start = addDays(ds(first), -first.getDay());
     const cells = Math.ceil((first.getDay() + new Date(a.getFullYear(), a.getMonth() + 1, 0).getDate()) / 7) * 7;
     for (let i = 0; i < cells; i++) days.push(addDays(start, i));
-  } else for (let i = 0; i < 7; i++) days.push(addDays(startOfWeek(anchor), i));
+  } else for (let i = 0; i < 7; i++) days.push(addDays(weekStart, i));
 
   const drop = (d) => (e) => {
     e.preventDefault(); e.currentTarget.classList.remove("drop");
@@ -52,7 +62,7 @@ export function CalendarView() {
       <span class="grow"></span>
       <div class="seg" role="tablist" aria-label="Calendar view">
         <button role="tab" aria-selected=${mode === "month"} class=${mode === "month" ? "on" : ""} onClick=${() => setMode("month")}>Month</button>
-        <button role="tab" aria-selected=${mode === "week"} class=${mode === "week" ? "on" : ""} onClick=${() => setMode("week")}>Week</button>
+        <button role="tab" aria-selected=${mode === "week"} class=${mode === "week" ? "on" : ""} onClick=${() => { if (mode !== "week") setAnchor(sel); setMode("week"); }}>Week</button>
       </div>
       <button class="icon-btn" aria-label=${mode === "month" ? "Previous month" : "Previous week"} onClick=${() => shift(-1)}><${Icon} name="left" /></button>
       <button class="btn sm ghost" onClick=${() => { setAnchor(t); setSel(t); }}>Today</button>

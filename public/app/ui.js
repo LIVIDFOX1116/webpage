@@ -96,9 +96,16 @@ export function toast(text, { tone = "info", action, onClose, ms = 6000 } = {}) 
   el.appendChild(x);
   host.appendChild(el);
   while (host.children.length > 3) host.firstElementChild.remove();
+  // The timer pauses while the toast is hovered or focused, or the tab is hidden (research §2.4).
   let t = setTimeout(close, ms);
-  el.onmouseenter = () => clearTimeout(t);
-  el.onmouseleave = () => { t = setTimeout(close, 2500); };
+  const hold = () => clearTimeout(t);
+  const resume = () => { clearTimeout(t); if (!closed && !el.matches(":hover, :focus-within") && !document.hidden) t = setTimeout(close, 2500); };
+  el.onmouseenter = hold; el.onmouseleave = resume;
+  el.addEventListener("focusin", hold); el.addEventListener("focusout", resume);
+  const vis = () => (document.hidden ? hold() : resume());
+  document.addEventListener("visibilitychange", vis);
+  const prevClose = onClose;
+  onClose = () => { document.removeEventListener("visibilitychange", vis); prevClose && prevClose(); };
   announce(action ? `${text}. ${action.label} is available.` : text);
   return close;
 }
@@ -159,3 +166,30 @@ export function useAutofocus() {
   return r;
 }
 export const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
+
+/* ─── Error shake and edge nudge (research §2.4: "a rejected card shakes once").
+   Interaction motion must be disable-able, so both are no-ops under reduced motion. ─── */
+export function shake(el) {
+  if (!el || reduceMotion()) return;
+  el.animate([{ translate: "0" }, { translate: "6px" }, { translate: "-5px" }, { translate: "4px" }, { translate: "-2px" }, { translate: "0" }], { duration: 320, easing: "ease-out" });
+}
+/** A small bump in one direction: "it can't go further that way". */
+export function nudge(el, dir = "down") {
+  if (!el || reduceMotion()) return;
+  const d = { up: "0 -3px", down: "0 3px", left: "-3px 0", right: "3px 0" }[dir] || "0 3px";
+  el.animate([{ translate: "0 0" }, { translate: d }, { translate: "0 0" }], { duration: 220, easing: "cubic-bezier(0.19, 1, 0.22, 1)" });
+}
+
+/* ─── <details class="menu">: close on outside click, Esc, or after picking an item ─── */
+addEventListener("pointerdown", (e) => {
+  for (const d of document.querySelectorAll("details.menu[open]")) if (!d.contains(e.target)) d.open = false;
+});
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const d = document.activeElement?.closest?.("details.menu[open]") || document.querySelector("details.menu[open]");
+  if (d) { d.open = false; d.querySelector("summary")?.focus(); e.stopPropagation(); }
+}, true);
+addEventListener("click", (e) => {
+  const b = e.target.closest?.("details.menu .menu-pop button");
+  if (b) b.closest("details").open = false;
+});

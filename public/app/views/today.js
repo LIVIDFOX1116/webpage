@@ -4,7 +4,7 @@ import { html } from "../html.js";
 import { useEffect, useState } from "preact/hooks";
 import { useStore, allItems, dayPlan, setDayPlan, setUi, addWork } from "../store.js";
 import { today, longDay, greeting, toMin, hhmm, DOW, parse, parseQuick, addDays } from "../dates.js";
-import { ItemRow, SectionHead, Empty } from "../components.js";
+import { ItemRow, SectionHead, Empty, Num } from "../components.js";
 import { Icon } from "../ui.js";
 import { useOpen, ghostsOn, ghostFor, undatedNew, GhostRow, useLeaving } from "../tivi/ghosts.js";
 import { send } from "../tivi/tivi.js";
@@ -36,7 +36,7 @@ export function TodayView() {
       <div>
         <p class="eyebrow mono">${longDay(t)}</p>
         <h1>${greeting()}, ${name}</h1>
-        <p class="lede">${total === 0 ? "Nothing due. A clear day." : html`<b class="mono">${dueToday.length}</b> for today${overdue.length ? html`, <b class="mono late">${overdue.length}</b> overdue` : ""}${evening.length ? html`, <b class="mono">${evening.length}</b> this evening` : ""}.`}</p>
+        <p class="lede">${total === 0 ? "Nothing due. A clear day." : html`<b class="mono"><${Num} value=${dueToday.length} /></b> for today${overdue.length ? html`, <b class="mono late"><${Num} value=${overdue.length} /></b> overdue` : ""}${evening.length ? html`, <b class="mono">${evening.length}</b> this evening` : ""}.`}</p>
       </div>
       <div class="rituals">
         ${hour < 17

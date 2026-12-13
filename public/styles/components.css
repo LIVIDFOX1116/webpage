@@ -89,7 +89,23 @@ input[type="date"], input[type="datetime-local"] { font-family: var(--mono); fon
   transition: background-color var(--dur-2), opacity var(--dur-4);
 }
 .row:hover { background: var(--n2); }
-.row:focus-visible { background: var(--n3); }
+.row:has(.row-title:focus-visible) { background: var(--n3); }
+/* The title is the row's real button: reset it to read as plain text. */
+.row-title {
+  appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; text-align: left;
+  cursor: pointer; max-width: 100%; border-radius: var(--r-sm);
+}
+.row-title:focus-visible { outline-offset: 3px; }
+/* Reordering: the dragged row dims; a 2px accent line marks where it will land. */
+.row.dragging { opacity: 0.4; }
+.row.drop-before::before, .row.drop-after::after {
+  content: ""; position: absolute; left: 8px; right: 8px; height: 2px; border-radius: 1px; background: var(--a9); pointer-events: none;
+}
+.row.drop-before::before { top: -1px; }
+.row.drop-after::after { bottom: -1px; }
+.phase-tasks { min-height: 36px; border-radius: var(--r-md); }
+.phase-tasks.drop-end { box-shadow: inset 0 -2px 0 var(--a9); }
+.phase-empty { padding: 8px 0; }
 .row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .row-title { color: var(--n12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* strike grows across the title when done */
@@ -217,3 +233,19 @@ dialog.confirm p { color: var(--n10); font-size: var(--t-sm); }
 [data-theme="dark"] .toast-check { color: oklch(0.5 0.14 150); }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .toast-check { animation: none; stroke-dashoffset: 0; } }
+
+/* ─── Number roll (research §2.4): an @property integer drives a CSS counter.
+   The transition switches on only after first paint (data-live), so pages don't count up on load. ─── */
+@property --n { syntax: "<integer>"; inherits: false; initial-value: 0; }
+.num { counter-reset: n var(--n); font-variant-numeric: tabular-nums; }
+.num::after { content: counter(n) / ""; }
+.num[data-live] { transition: --n var(--dur-5) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .num[data-live] { transition: none; } }
+[data-motion="off"] .num[data-live] { transition: none; }
+
+/* ─── Menus (research §2.4): 150 ms fade + scale from the trigger's corner, no exit delay ─── */
+.menu[open] .menu-pop {
+  transform-origin: top right;
+  transition: opacity var(--dur-3) var(--ease-out), scale var(--dur-3) var(--ease-out);
+}
+@starting-style { .menu[open] .menu-pop { opacity: 0; scale: var(--enter-scale); } }

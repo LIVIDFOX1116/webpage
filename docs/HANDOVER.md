@@ -144,17 +144,41 @@ The JS is written. These are the class names the remaining CSS has to style.
 - [x] README updated
 - [x] Committed and pushed (see `git log`)
 
+## Session 2 (2026-12-13, local Windows machine)
+
+Done and browser-tested against a copy of the real `db.json` (mock TIVI):
+
+- [x] **Task reordering** in project phases. Drag and drop within a phase and
+  between phases, with a 2px accent drop line. Or use **Alt+↑/↓** (within the
+  phase) and **Alt+←/→** (to the previous or next phase). Focus stays on the
+  moved task, each move is announced once, and the row bumps at an edge.
+  `moveTask()` lives in `store.js`, and the keyboard and drag code is in
+  `Phase` in `views/projects.js`.
+- [x] **Item rows:** the title is now a real `<button class="row-title">`. The
+  row no longer has `role="button"`, so nothing interactive is nested.
+- [x] **Phone week view** (≤699px) rolls from today instead of starting on Sunday.
+- [x] **Class blocks** on the Today schedule were already wired up, via
+  `/api/tivi/rules` → `DaySchedule`.
+- [x] Remaining design items from the research report (`C:\TIVI\research.pdf`, §2.1/§2.4):
+  - `Num`: an `@property` number roll on the Today counts and Activity stats.
+    It never animates on first paint, and screen readers get the plain number.
+  - Menus: a 150 ms fade and scale from the corner. They close on an outside
+    click, Esc, or after picking an item.
+  - `shake()` on a failed sign-in, and `nudge()` for reorder edges. Both are
+    off under reduced motion.
+  - Toasts pause while focused or while the tab is hidden.
+  - Grain: a static noise texture at 5% (soft-light). It's off under High
+    contrast, Reduce transparency and print.
+
 ## Ideas for next steps (not started)
 
-- Keyboard reordering / drag-and-drop of tasks inside a phase, and between phases
 - Pinch-to-change density on the phone calendar (from the research)
-- Make each item row a real `<button>` for the title. Today the whole row is
-  `role="button"` with a checkbox inside, which nests interactive elements.
-- Read the user's class blocks from `rules.local.json` for TIVI's "focus block"
-  suggestions on the Today schedule (TIVI already gets the rules server-side)
-- The phone week view starts on Sunday of the current week; it could start at today
+- TIVI "focus block" suggestions placed into free gaps between class blocks on Today
+- Success check (circle + tick draw-on) for "Applied" batches (research §2.4)
+- Lazy-loaded confetti for rare milestones only, e.g. a project reaching 100% (§2.4 rule 6)
 - WebGPU port of `gfx/aurora.js` behind `navigator.gpu` (the research's GPU track)
 - PWA: service worker + Web Push once HTTPS is available
+- Test with real LM Studio (`qwen/qwen3.5-9b`) on the user's machine
 
 ## How to run and test
 

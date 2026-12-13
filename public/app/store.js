@@ -134,6 +134,20 @@ export function addTask(projectId, phaseId, { title, due = null, priority = "med
   });
   return task;
 }
+/** Move a task to `toPhaseId`, in front of `beforeId` (null = the end). One save, undoable like any edit. */
+export function moveTask(projectId, taskId, toPhaseId, beforeId = null) {
+  if (taskId === beforeId) return;
+  return editPhases(projectId, (phases) => {
+    const dest = phases.find((x) => x.id === toPhaseId);
+    if (!dest) return;
+    let task;
+    for (const ph of phases) { const i = (ph.tasks || []).findIndex((t) => t.id === taskId); if (i >= 0) { task = ph.tasks.splice(i, 1)[0]; break; } }
+    if (!task) return;
+    dest.tasks = dest.tasks || [];
+    const k = beforeId ? dest.tasks.findIndex((t) => t.id === beforeId) : -1;
+    if (k < 0) dest.tasks.push(task); else dest.tasks.splice(k, 0, task);
+  });
+}
 export function updateTask(projectId, taskId, p) {
   return editPhases(projectId, (phases) => {
     for (const ph of phases) for (const t of ph.tasks || []) if (t.id === taskId) Object.assign(t, p);

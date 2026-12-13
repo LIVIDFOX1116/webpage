@@ -187,3 +187,16 @@ kbd {
   *, *::before, *::after { scroll-behavior: auto !important; }
   .main { scroll-behavior: auto; }
 }
+
+/* ─── Grain (research §2.1 "Adopt": grain as a cheap texture) ───
+   A static fractal-noise tile laid over everything at very low strength, so the
+   flat graphite surfaces read as paper. No animation, no pointer events.
+   Off under High contrast and Reduce transparency, and when printing. */
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: 2147483000; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 160px; opacity: 0.05; mix-blend-mode: soft-light;
+}
+[data-theme="light"] body::after { mix-blend-mode: multiply; opacity: 0.035; }
+[data-contrast="high"] body::after, [data-solid="1"] body::after { display: none; }
+@media print { body::after { display: none; } }
