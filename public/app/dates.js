@@ -48,7 +48,9 @@ export function parseQuick(text, projects = []) {
     ?? take(/\s(today|tonight)(?=\s)/i, () => t0)
     ?? take(/\s(tomorrow|tmr|tmrw)(?=\s)/i, () => addDays(t0, 1))
     ?? take(/\sin (\d{1,3}) (day|days|week|weeks)(?=\s)/i, (m) => addDays(t0, Number(m[1]) * (m[2].startsWith("week") ? 7 : 1)))
-    ?? take(/\s(next )?(sun|mon|tue|wed|thu|fri|sat)[a-z]*(?=\s)/i, (m) => {
+    // Real day names only ("mon", "monday", "tues", "thurs"), never words that start
+    // like one ("monitor", "wedding", "sunset", "friends").
+    ?? take(/\s(next )?(sun|mon|tue|wed|thu|fri|sat)(?:day|s|sday|nesday|r|rs|rsday|urday)?(?=\s)/i, (m) => {
       const want = DOW.findIndex((d) => d.toLowerCase() === m[2].toLowerCase());
       const cur = parse(t0).getDay();
       let n = (want - cur + 7) % 7; if (n === 0) n = 7; if (m[1]) n += n < 7 ? 7 : 0;

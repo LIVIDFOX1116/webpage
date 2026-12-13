@@ -224,3 +224,18 @@ test("labels show dates with their weekday so a wrong day is easy to spot", asyn
   const v = validateProposal({ type: "update_work", id: "w1", deadline: "2030-01-04", why: "x" }, ctxFor(fixture()), { pid: "q1" });
   assert.match(v.proposal.label, /Fri 4 Jan 2030/);
 });
+
+test("a short id of the wrong kind is a miss, never a fuzzy title match", () => {
+  const db = fixture();
+  db.workItems.u.push({ id: "W-G", type: "work", title: "Graph ph1 worksheet", deadline: "2030-01-09", priority: "med", done: false });
+  const v = validateProposal({ type: "update_work", id: "ph1", deadline: "2030-01-10", why: "x" }, ctxFor(db), { pid: "q1" });
+  assert.equal(v.ok, false);
+});
+
+test("a change that names no item is explained, not shown as a blank name", () => {
+  const db = fixture();
+  let v = validateProposal({ type: "delete_work", id: "", why: "x" }, ctxFor(db), { pid: "q1" });
+  assert.equal(v.ok, false); assert.match(v.reason, /didn't say which item/);
+  v = validateProposal({ type: "create_task", projectId: "", title: "x", why: "x" }, ctxFor(db), { pid: "q2" });
+  assert.equal(v.ok, false); assert.match(v.reason, /which project/);
+});

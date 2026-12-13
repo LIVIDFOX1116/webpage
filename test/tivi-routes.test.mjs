@@ -122,3 +122,29 @@ test("honesty helpers: change claims and date facts", async () => {
   assert.equal(h.week[1], "Wed 2026-12-16 (no classes)");
   assert.equal(h.week[6], "Mon 2026-12-21 (classes 08:00-12:50)");
 });
+
+test("undo never erases a later edit, and a discarded change can't be kept", async () => {
+  const events = await streamTurn("Plan my week");
+  const proposals = events.filter(e => e.type === "PROPOSAL_ADDED").map(e => e.proposal);
+  const turnId = events.find(e => e.type === "RUN_FINISHED").turnId;
+  const move = proposals.find(p => p.type === "update_work");
+  const other = proposals.find(p => p !== move && p.tier !== 2 && p.type !== "ask_choice");
+  assert.ok(move && other, "mock turn offers an update and another change");
+
+  // Keep the update, then edit the same item by hand: undo must refuse.
+  const applied = await api("/api/tivi/apply", { body: { turnId, items: [{ pid: move.pid, hash: move.hash }] } });
+  assert.deepEqual(applied.data.applied, [move.pid]);
+  const essay = (await api("/api/work-items")).data.workItems.find(w => w.id === move.targetId);
+  await api(`/api/work-items/${essay.id}`, { method: "PUT", body: { title: "Essay draft v2" } });
+  const undo = await api("/api/tivi/undo", { body: { batchId: applied.data.batchId } });
+  assert.equal(undo.status, 409);
+  assert.match(undo.data.error, /Can't undo/);
+  const after = (await api("/api/work-items")).data.workItems.find(w => w.id === essay.id);
+  assert.equal(after.title, "Essay draft v2", "the later edit survived");
+
+  // Discard another change, then try to keep it (a stale second tab): refused.
+  await api("/api/tivi/reject", { body: { turnId, pids: [other.pid] } });
+  const stale = await api("/api/tivi/apply", { body: { turnId, items: [{ pid: other.pid, hash: other.hash }] } });
+  assert.deepEqual(stale.data.applied, []);
+  assert.match(stale.data.failed[0].error, /discarded/);
+});

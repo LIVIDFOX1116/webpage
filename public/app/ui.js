@@ -143,7 +143,10 @@ export function md(text) {
   if (inList) out += "</ul>";
   return out;
 }
-const inline = (s) => s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|\s)\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+const inline = (s) => s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|\s)\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+  // Small models leave bold or italics unclosed ("**Today's Top 3:"); drop the
+  // stray markers rather than show them. A "*" between spaces (2 * 3) stays.
+  .replace(/\*\*/g, "").replace(/(^|\s)\*(?=\S)/g, "$1");
 
 /* ─── Small pieces ─── */
 export const Prio = ({ p }) => (p === "high" ? html`<span class="prio high" title="High priority"><${Icon} name="flag" size=${13} /></span>` : null);

@@ -17,7 +17,7 @@ import { newId } from "./auth.js";
 import { buildTiviPromptParts, loadTiviRules } from "./tivi.js";
 import {
   buildAliases, createLineParser, createThinkSplitter, validateProposal,
-  applyProposal, makeRecorder, restoreEntries, MAX_PROPOSALS,
+  applyProposal, makeRecorder, restoreEntries, afterImages, changedSince, MAX_PROPOSALS,
 } from "./tivi-protocol.js";
 
 const KEEP_TURNS = 30, KEEP_BATCHES = 60, KEEP_LOG = 2000;
@@ -98,13 +98,14 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
       const plan = [];
       let say = "", textStarted = false, reasoningStarted = false, memory = null, dropped = 0, seq = 0;
       const noops = []; // changes that set values already there: quiet unless nothing else was proposed
+      const dropReasons = []; // kept in TIVI's log, so a dropped change can be explained later
 
       const addProposal = (raw) => {
         if (proposals.length >= MAX_PROPOSALS) { dropped++; send("PROPOSAL_DROPPED", { reason: `TIVI proposed more than ${MAX_PROPOSALS} changes. Ask for the rest after reviewing these.` }); return; }
         if (raw && raw.invalid) { dropped++; send("PROPOSAL_DROPPED", { reason: "TIVI wrote a change I couldn't read." }); return; }
         const pid = `q${++seq}`;
         const v = validateProposal(raw, ctx, { pid });
-        if (!v.ok) console.log(`[tivi] rejected ${JSON.stringify(raw).slice(0, 300)}: ${v.reason}`);
+        if (!v.ok) { console.log(`[tivi] rejected ${JSON.stringify(raw).slice(0, 300)}: ${v.reason}`); if (!v.noop && dropReasons.length < 10) dropReasons.push(`${v.reason} [${JSON.stringify(raw).slice(0, 160)}]`); }
         if (!v.ok && v.noop) { noops.push(v.reason); return; }
         if (!v.ok) { dropped++; send("PROPOSAL_DROPPED", { reason: v.reason }); return; }
         proposals.push(v.proposal);
@@ -156,6 +157,8 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
         await withDb(async (d) => log(d, u, "turn_error", { turnId, error: result.error }));
         return;
       }
+      // The model failed partway: what arrived is shown, but say plainly it's incomplete.
+      if (result.error && !result.aborted) { dropped++; dropReasons.push(`Cut off: ${result.error}`); send("PROPOSAL_DROPPED", { reason: `The reply was cut off, so this plan may be incomplete. ${result.error}` }); }
 
       // Honesty guard: with nothing proposed, say why, so a reply like "Done,
       // I've moved it" never stands alone over zero changes.
@@ -180,7 +183,7 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
           if (!d.memory[u].some(m => m.text.toLowerCase() === memory.toLowerCase())) d.memory[u].push({ id: newId(), text: memory, createdAt: Date.now() });
           else memory = null;
         }
-        log(d, u, "turn", { turnId, proposed: proposals.map(p => ({ pid: p.pid, type: p.type, label: p.label, tier: p.tier })), dropped, aborted: !!result.aborted });
+        log(d, u, "turn", { turnId, proposed: proposals.map(p => ({ pid: p.pid, type: p.type, label: p.label, tier: p.tier })), dropped, dropReasons, aborted: !!result.aborted });
       });
       if (memory) send("CUSTOM", { name: "memory_saved", value: memory });
 
@@ -213,7 +216,10 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
       for (const it of wanted) {
         const p = turn.proposals[order.get(it.pid)];
         const state = turn.states[p.pid];
+        // A discarded change can never be applied (say, from a second tab still showing
+        // it as proposed). An undone one may be kept again on purpose.
         if (state === "applied") { failed.push({ pid: p.pid, error: "Already applied." }); continue; }
+        if (state === "rejected") { failed.push({ pid: p.pid, error: "You discarded this change. Ask TIVI again if you want it." }); continue; }
         if (it.hash !== p.hash) { failed.push({ pid: p.pid, error: "This change was revised. Review it again." }); continue; }
         let target = p;
         if (p.type === "ask_choice") {
@@ -236,7 +242,7 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
       let batchId = null;
       if (applied.length) {
         batchId = newId();
-        db.tiviBatches[u].push({ batchId, turnId, pids: applied, entries: rec.list(), at: Date.now(), undone: false });
+        db.tiviBatches[u].push({ batchId, turnId, pids: applied, entries: afterImages(db, u, rec.list()), at: Date.now(), undone: false });
         if (db.tiviBatches[u].length > KEEP_BATCHES) db.tiviBatches[u].splice(0, db.tiviBatches[u].length - KEEP_BATCHES);
       }
       return { batchId, applied, failed, states: turn.states };
@@ -265,6 +271,19 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
     res.json(out);
   });
 
+  /* Undo is refused when an item it would restore was edited after TIVI changed it
+     (by you, or by another turn): restoring the before-image would erase that edit.
+     The cascade is simulated on a copy, so a batch undone first is accounted for. */
+  function undoBlocked(db, u, seq) {
+    const sim = structuredClone(db);
+    for (const b of seq) {
+      const changed = changedSince(sim, u, b.entries);
+      if (changed.length) return `Can't undo: "${String(changed[0]).slice(0, 60)}" changed after TIVI's edit, and undoing would erase that. Change it back by hand instead.`;
+      restoreEntries(sim, u, b.entries);
+    }
+    return null;
+  }
+
   /* Undo one batch: restore every entity it touched to its before-image. */
   function undoBatch(db, u, batch) {
     restoreEntries(db, u, batch.entries);
@@ -285,6 +304,8 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
       if (batch.undone) return { error: "Already undone." };
       // Later batches of the same turn touched the same items; undo them first.
       const later = db.tiviBatches[u].filter(b => !b.undone && b.at > batch.at && b.turnId === batch.turnId).reverse();
+      const blocked = undoBlocked(db, u, [...later, batch]);
+      if (blocked) return { error: blocked };
       let turn = null;
       for (const b of [...later, batch]) turn = undoBatch(db, u, b);
       return { turnId: batch.turnId, states: turn ? turn.states : {} };
@@ -300,6 +321,8 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
       ensure(db, u);
       const batches = db.tiviBatches[u].filter(b => b.turnId === turnId && !b.undone).reverse();
       if (!batches.length) return { error: "Nothing from that turn is left to undo." };
+      const blocked = undoBlocked(db, u, batches);
+      if (blocked) return { error: blocked };
       let turn = null;
       for (const b of batches) turn = undoBatch(db, u, b);
       log(db, u, "restored_turn", { turnId });

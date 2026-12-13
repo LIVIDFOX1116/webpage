@@ -18,8 +18,9 @@ export function TodayView() {
   const plan = dayPlan(s);
   const items = allItems(s);
   const ghostOf = (i) => ghostFor(open, i.kind, i.id);
-  const overdue = items.filter((i) => !i.done && i.due && i.due < t && !plan.evening.includes(i.key));
-  const dueToday = items.filter((i) => !i.done && (i.due === t || (plan.pinned.includes(i.key) && i.due !== t && !(i.due && i.due < t))) && !plan.evening.includes(i.key));
+  // "Do today" pins an item: a pinned overdue item moves from Overdue into Today.
+  const overdue = items.filter((i) => !i.done && i.due && i.due < t && !plan.evening.includes(i.key) && !plan.pinned.includes(i.key));
+  const dueToday = items.filter((i) => !i.done && (i.due === t || (plan.pinned.includes(i.key) && i.due !== t)) && !plan.evening.includes(i.key));
   const evening = items.filter((i) => !i.done && plan.evening.includes(i.key));
   const doneToday = items.filter((i) => i.done && i.doneAt && new Date(i.doneAt).toDateString() === new Date().toDateString());
   const todayGhosts = [...ghostsOn(open, t).filter(({ p }) => p.type !== "create_reminder"), ...undatedNew(open).filter(({ p }) => p.type !== "create_reminder")];

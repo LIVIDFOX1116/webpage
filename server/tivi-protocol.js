@@ -85,7 +85,10 @@ function resolve(ref, kind, ctx, { projectHint } = {}) {
   if (!r) return null;
   const { db, userId: u, aliases } = ctx;
   const alias = aliases.byAlias[r.toLowerCase()];
-  const realId = alias && alias.kind === kind ? alias.id : r;
+  // A known short id of another kind (ph1 given for a work item) is a miss,
+  // never a title to fuzzy-match against.
+  if (alias && alias.kind !== kind) return null;
+  const realId = alias ? alias.id : r;
   const direct = kind === "work" ? getWork(db, u, realId)
     : kind === "project" ? getProject(db, u, realId)
     : kind === "phase" ? getPhase(db, u, realId)
@@ -405,6 +408,9 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
     else if (o.due && !o.deadline) { o.deadline = o.due; delete o.due; }
   }
   const { db, userId: u, rules } = ctx;
+  // A change to an existing item must say which one.
+  if (/^(update|complete|delete)_/.test(o.type) && !str(o.id) && !str(o.title) && !str(o.task)) return { ok: false, reason: "TIVI didn't say which item to change." };
+  if (/^(create_task|add_phase|add_reference)$/.test(o.type) && !str(o.projectId)) return { ok: false, reason: "TIVI didn't say which project to add this to." };
   const now = ctx.now || new Date();
   const today = ymd(now);
   const warnings = [], tierReasons = [];
@@ -737,6 +743,21 @@ export function applyProposal(db, u, p, rec, created) {
     }
   }
   return { error: `Unknown change type "${p.type}".` };
+}
+
+/** What each touched entity looks like now (recorded right after a batch applies). */
+export function afterImages(db, u, entries) {
+  return entries.map((e) => { const cur = lists[e.kind](db, u).find((x) => x.id === e.id); return { ...e, after: cur ? structuredClone(cur) : null }; });
+}
+/** Entities a batch touched that changed since it applied (undoing would erase that change). */
+export function changedSince(db, u, entries) {
+  const out = [];
+  for (const e of entries) {
+    if (!("after" in e)) continue; // batches recorded before after-images existed
+    const cur = lists[e.kind](db, u).find((x) => x.id === e.id) || null;
+    if (JSON.stringify(cur) !== JSON.stringify(e.after)) out.push(e.after?.title || e.after?.name || e.before?.title || e.before?.name || e.id);
+  }
+  return out;
 }
 
 export function restoreEntries(db, u, entries) {

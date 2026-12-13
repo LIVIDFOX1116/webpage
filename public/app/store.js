@@ -4,7 +4,7 @@
    reverts and says so.
 ════════════════════════════════════════ */
 import { useEffect, useState, useRef } from "preact/hooks";
-import { get, post, put, patch, del } from "./api.js";
+import { api, get, post, put, patch, del } from "./api.js";
 import { today } from "./dates.js";
 import { toast } from "./ui.js";
 
@@ -169,50 +169,75 @@ export function updateItem(item, p) {
   return updateTask(item.projectId, item.id, p);
 }
 
-/** Delete with a grace period: hidden at once, removed after the Undo window. */
+/** Delete with a grace period: hidden at once, removed after the Undo window.
+    - Undo puts back only the deleted thing, so edits made meanwhile survive.
+    - The commit reads the state as it is then (never a snapshot from the click).
+    - Pending deletes are sent if the tab hides or closes (keepalive), so a quick
+      close doesn't bring the item back. */
+const pendingDeletes = new Set();
 function deferredDelete({ hide, restore, commit, label }) {
   hide();
-  let undone = false;
+  let undone = false, done = false;
+  const run = async (opts) => {
+    if (undone || done) return;
+    done = true; pendingDeletes.delete(run);
+    const r = await commit(opts);
+    if (r && !r.ok) { restore(); toast("Couldn't delete that.", { tone: "danger" }); }
+  };
+  pendingDeletes.add(run);
   toast(`Deleted ${label}`, {
-    action: { label: "Undo", run: () => { undone = true; restore(); } },
-    onClose: async () => {
-      if (undone) return;
-      const r = await commit();
-      if (r && !r.ok) { restore(); toast("Couldn't delete that.", { tone: "danger" }); }
-    },
+    action: { label: "Undo", run: () => { if (done) return; undone = true; pendingDeletes.delete(run); restore(); } },
+    onClose: () => run(),
   });
 }
+const flushDeletes = () => { for (const run of [...pendingDeletes]) run({ keepalive: true }); };
+addEventListener("pagehide", flushDeletes);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushDeletes(); });
+
+/** Put `item` back into `list` at `index` unless it's already there. */
+const reinsert = (list, item, index) => (list.some((x) => x.id === item.id) ? list : [...list.slice(0, index), item, ...list.slice(index)]);
+
 export function deleteItem(item) {
   if (item.kind === "work") {
-    const before = state.work;
+    const index = state.work.findIndex((w) => w.id === item.id);
+    const removed = state.work[index];
     deferredDelete({
       label: `"${item.title}"`,
       hide: () => setState((s) => ({ work: s.work.filter((w) => w.id !== item.id) })),
-      restore: () => setState({ work: before }),
-      commit: () => del(`/api/work-items/${item.id}`),
+      restore: () => setState((s) => ({ work: reinsert(s.work, removed, index) })),
+      commit: (opts) => api(`/api/work-items/${item.id}`, { method: "DELETE", ...opts }),
     });
   } else {
-    const p = state.projects.find((x) => x.id === item.projectId);
-    const before = structuredClone(p.phases);
-    const phases = structuredClone(p.phases);
-    for (const ph of phases) ph.tasks = (ph.tasks || []).filter((t) => t.id !== item.id);
+    const pid = item.projectId;
+    const p0 = state.projects.find((x) => x.id === pid);
+    const phIndex = (p0.phases || []).findIndex((ph) => (ph.tasks || []).some((t) => t.id === item.id));
+    const ph0 = p0.phases[phIndex];
+    const tIndex = ph0.tasks.findIndex((t) => t.id === item.id);
+    const removed = structuredClone(ph0.tasks[tIndex]);
+    const without = (phases) => phases.map((ph) => ({ ...ph, tasks: (ph.tasks || []).filter((t) => t.id !== item.id) }));
     deferredDelete({
       label: `"${item.title}"`,
-      hide: () => setState((s) => ({ projects: s.projects.map((x) => (x.id === p.id ? { ...x, phases } : x)) })),
-      restore: () => setState((s) => ({ projects: s.projects.map((x) => (x.id === p.id ? { ...x, phases: before } : x)) })),
-      commit: () => put(`/api/projects/${p.id}`, { phases }),
+      hide: () => setState((s) => ({ projects: s.projects.map((x) => (x.id === pid ? { ...x, phases: without(x.phases || []) } : x)) })),
+      restore: () => setState((s) => ({
+        projects: s.projects.map((x) => (x.id !== pid ? x : { ...x, phases: (x.phases || []).map((ph) => (ph.id === ph0.id ? { ...ph, tasks: reinsert(ph.tasks || [], removed, tIndex) } : ph)) })),
+      })),
+      // The project as it is at commit time, minus the task: edits made during the grace period stay.
+      commit: (opts) => {
+        const cur = state.projects.find((x) => x.id === pid);
+        return cur ? api(`/api/projects/${pid}`, { method: "PUT", body: { phases: without(cur.phases || []) }, ...opts }) : null;
+      },
     });
   }
   if (state.ui.inspector === item.key) setUi({ inspector: null });
 }
 export function deleteProject(id) {
-  const before = state.projects;
-  const p = before.find((x) => x.id === id);
+  const index = state.projects.findIndex((x) => x.id === id);
+  const p = state.projects[index];
   deferredDelete({
     label: `project "${p.name}"`,
     hide: () => setState((s) => ({ projects: s.projects.filter((x) => x.id !== id) })),
-    restore: () => setState({ projects: before }),
-    commit: () => del(`/api/projects/${id}`),
+    restore: () => setState((s) => ({ projects: reinsert(s.projects, p, index) })),
+    commit: (opts) => api(`/api/projects/${id}`, { method: "DELETE", ...opts }),
   });
 }
 
@@ -224,12 +249,13 @@ export async function addNote(text) {
   return r.data.note;
 }
 export function deleteNote(id) {
-  const before = state.notes;
+  const index = state.notes.findIndex((n) => n.id === id);
+  const note = state.notes[index];
   deferredDelete({
     label: "note",
     hide: () => setState((s) => ({ notes: s.notes.filter((n) => n.id !== id) })),
-    restore: () => setState({ notes: before }),
-    commit: () => del(`/api/notes/${id}`),
+    restore: () => setState((s) => ({ notes: reinsert(s.notes, note, index) })),
+    commit: (opts) => api(`/api/notes/${id}`, { method: "DELETE", ...opts }),
   });
 }
 
