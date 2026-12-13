@@ -1,8 +1,9 @@
-Copyright 1980 The Bitcount Project Authors (https://github.com/petrvanblokland/TYPETR-Bitcount)
+Copyright (c) 2011, Brownfox (gayaneh.b@gmail.com), 
+with Reserved Font Names "Sevillana"
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-https://openfontlicense.org
+http://scripts.sil.org/OFL
 
 
 -----------------------------------------------------------
@@ -91,3 +92,14 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+Hide details
+Change log
+19ca6107e016 by Dave Crossland <d.crossland> on Dec 5, 2011   Diff
+Adding Original Surfer
+Go to: 	
+Project members, sign in to write a code review
+Older revisions
+All revisions of this file
+File info
+Size: 4531 bytes, 94 lines
+View raw file

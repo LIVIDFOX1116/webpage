@@ -266,3 +266,15 @@ dialog.sheet .tivi-head { padding-top: 0; height: var(--top-h); cursor: grab; to
    accent, its suggestions never look like your own buttons. */
 .batch-note { flex-basis: 100%; order: 9; font-size: var(--t-xs); color: var(--n10); }
 .send.is-stop { box-shadow: none; }
+
+/* ─── Type roles (last stylesheet, so these win) ───
+   Main headings (page titles, a project's name, the wordmark): Sevillana.
+   Small headings (sections, cards, TIVI's name, figures): Geist. */
+h1, .brand-name, .boot-mark, .edit-t:not(.sm), .edit-t:not(.sm) input, .auth-card h1 { font-family: var(--display-main); font-weight: 400; letter-spacing: 0; line-height: 1.15; }
+h2, h3, .sec-head h2, .edit-t.sm, .edit-t.sm input, .tivi-name, .pcard-t, .empty-t, .wday-n, .insp-title { font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; }
+.stat-n { font-family: var(--display); font-weight: 500; letter-spacing: -0.02em; }
+/* Sevillana is wide with long descenders: give main heads room below, a taller
+   edit box for a project's name, and a smaller size on narrow screens. */
+.page-head h1, .proj-head .edit-t:not(.sm) { padding-bottom: 4px; }
+.edit-t:not(.sm) input { line-height: 1.35; padding-bottom: 4px !important; }
+@media (max-width: 640px) { .page-head h1, .edit-t:not(.sm) { font-size: var(--t-2xl); } }
