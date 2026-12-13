@@ -66,7 +66,7 @@ kbd {
 * { scrollbar-width: thin; scrollbar-color: var(--n6) transparent; }
 
 /* ─── Aurora canvas (opt-in in Settings; Lumen ships without it) ─── */
-#aurora { position: fixed; inset: 0; z-index: 0; opacity: 0; transition: opacity 900ms var(--ease-enter); pointer-events: none; }
+#aurora { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; opacity: 0; transition: opacity 900ms var(--ease-enter); pointer-events: none; }
 #aurora.on { opacity: 1; }
 #app { position: relative; z-index: 1; }
 
