@@ -269,7 +269,7 @@ dialog.sheet .tivi-head { padding-top: 0; height: var(--top-h); cursor: grab; to
 
 /* ─── Type roles (last stylesheet, so these win) ───
    Main headings (page titles, a project's name, the wordmark): Sevillana.
-   Small headings (sections, cards, TIVI's name, figures): Geist. */
+   Small headings (sections, cards, TIVI's name, figures): Roboto Condensed. */
 h1, .brand-name, .boot-mark, .edit-t:not(.sm), .edit-t:not(.sm) input, .auth-card h1 { font-family: var(--display-main); font-weight: 400; letter-spacing: 0; line-height: 1.15; }
 h2, h3, .sec-head h2, .edit-t.sm, .edit-t.sm input, .tivi-name, .pcard-t, .empty-t, .wday-n, .insp-title { font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; }
 .stat-n { font-family: var(--display); font-weight: 500; letter-spacing: -0.02em; }

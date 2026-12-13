@@ -29,7 +29,7 @@ export function CalendarView() {
     return () => ro.disconnect();
   });
   // A flagged chip loses 14px to its flag glyph (priority is never colour alone).
-  const fitChip = (title, flagged) => (fonts && cellW > 60 ? clampLines(title, "400 12px Geist", cellW - 30 - (flagged ? 14 : 0), 1) : title);
+  const fitChip = (title, flagged) => (fonts && cellW > 60 ? clampLines(title, '400 12px "Roboto Condensed"', cellW - 30 - (flagged ? 14 : 0), 1) : title);
   const open = useOpen();
   const t = today();
   const [mode, setMode] = useState(innerWidth < 700 ? "week" : "month");

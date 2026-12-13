@@ -6,7 +6,7 @@
    --tivi-h, which follows the accent unless the user picks a TIVI colour.
 ════════════════════════════════════════ */
 /* Main headings: Sevillana (OFL, one weight); small headings and everything else:
-   Geist; times and counts: Geist Mono. All self-hosted so TIMELINE works offline. */
+   Roboto Condensed; times and counts: Geist Mono. All self-hosted so TIMELINE works offline. */
 @font-face {
   font-family: "Sevillana";
   src: url("/fonts/Sevillana-latin.woff2") format("woff2");
@@ -20,10 +20,16 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: "Geist";
-  src: url("/fonts/Geist-Variable.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
+  font-family: "Roboto Condensed";
+  src: url("/fonts/RobotoCondensed-latin.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Roboto Condensed";
+  src: url("/fonts/RobotoCondensed-latin-ext.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
   font-family: "Geist Mono";
@@ -40,11 +46,11 @@
   --tivi-h: var(--accent-h);
   --nc: 0.030;               /* neutral chroma: Lumen's ground carries a little violet */
 
-  /* Type (by request): Sevillana for main headings, Geist for small headings and body,
+  /* Type (by request): Sevillana for main headings, Roboto Condensed for small headings and body,
      Geist Mono for readouts */
   --display-main: "Sevillana", ui-serif, Georgia, serif;
-  --display: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Roboto Condensed", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: "Roboto Condensed", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
   /* app scale, ratio 1.2 from a 15px body */
   --t-xs: 0.75rem; --t-sm: 0.8125rem; --t-md: 0.9375rem; --t-lg: 1.125rem;
