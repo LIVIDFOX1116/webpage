@@ -68,6 +68,13 @@ kbd {
 /* ─── Aurora canvas (opt-in in Settings; Lumen ships without it) ─── */
 #aurora { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; opacity: 0; transition: opacity 900ms var(--ease-enter); pointer-events: none; }
 #aurora.on { opacity: 1; }
+/* Aurora behind the app: with the aurora on, the frame turns to glass so the
+   light shows through; cards stay nearly solid so text keeps its contrast.
+   Reduce transparency (data-solid) keeps every panel solid. */
+:root.aurora-on:not([data-solid="1"]) .side { background: oklch(from var(--n1) l c h / 0.2); }
+:root.aurora-on:not([data-solid="1"]) .center { background: transparent; }
+:root.aurora-on:not([data-solid="1"]) :is(.rail, .rail-min) { background: oklch(from var(--n2) l c h / 0.3); }
+:root.aurora-on:not([data-solid="1"]) :is(.sched, .month, .evening, .set-card, .pcard) { background: oklch(from var(--n1) l c h / 0.82); }
 #app { position: relative; z-index: 1; }
 
 /* ─── Boot ─── */

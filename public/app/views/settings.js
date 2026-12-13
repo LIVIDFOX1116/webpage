@@ -54,7 +54,7 @@ function Appearance() {
     <${Row} label="Contrast" hint="High uses brighter text and solid outlines.">
       <div class="seg">${[["standard", "Standard"], ["high", "High"]].map(([k, l]) => html`<button class=${L.contrast === k ? "on" : ""} aria-pressed=${L.contrast === k} onClick=${() => set({ contrast: k })}>${l}</button>`)}</div>
     <//>
-    <${Row} label="Aurora" hint="A moving light behind TIVI that follows what it is doing. Off by default.">
+    <${Row} label="Aurora" hint="A moving light behind the whole app that follows what TIVI is doing. Off by default.">
       <${Toggle} on=${L.aurora} onChange=${(v) => set({ aurora: v })} label="Aurora" />
     <//>
     <${Row} label="Motion" hint="Off keeps fades but removes movement. Your system's reduce-motion setting is always respected.">

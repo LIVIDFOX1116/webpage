@@ -149,7 +149,7 @@ function resize() {
 }
 function focusPoint() {
   const narrow = innerWidth < 900;
-  if (narrow) return [0.5, 0.0];
+  if (narrow) return [0.5, 0.8]; // high on phones, clear of the tab bar
   const railOpen = document.querySelector(".app[data-rail='open']");
   return railOpen ? [0.9, 0.62] : [0.97, 0.5];
 }
