@@ -77,15 +77,15 @@ function Sidebar({ r, min }) {
       <span class="brand-mark" aria-hidden="true"><i></i></span>
       ${!min && html`<span class="brand-name">TIMELINE</span>`}
       <span class="grow"></span>
-      ${!min && html`<button class="icon-btn" aria-label="Collapse sidebar" title=${`Collapse (${MOD} \\)`} onClick=${() => setUi({ side: false })}><${Icon} name="sidebar" /></button>`}
+      ${!min && html`<button class="icon-btn" aria-label="Collapse sidebar" data-kbd=${`${MOD} \\`} onClick=${() => setUi({ side: false })}><${Icon} name="sidebar" /></button>`}
     </div>
     ${min && html`<button class="icon-btn side-expand" aria-label="Expand sidebar" onClick=${() => setUi({ side: true })}><${Icon} name="sidebar" /></button>`}
-    <button class="side-add" onClick=${() => setUi({ quickAdd: { mode: "item" } })} title="New item (N)"><${Icon} name="plus" />${!min && html`<span>New item</span><kbd>N</kbd>`}</button>
+    <button class="side-add" onClick=${() => setUi({ quickAdd: { mode: "item" } })} aria-label="New item" data-tip=${min ? "New item" : undefined} data-kbd=${min ? "N" : undefined}><${Icon} name="plus" />${!min && html`<span>New item</span><kbd>N</kbd>`}</button>
     <ul class="side-nav">
       ${NAV.map((n) => {
         const active = r.path.startsWith(n.path) || (n.path === "/projects" && r.name === "project");
         const c = n.path === "/today" ? counts.today : null;
-        return html`<li><a href=${n.path} class=${active ? "on" : ""} aria-current=${active ? "page" : undefined} title=${min ? n.label : undefined}>
+        return html`<li><a href=${n.path} class=${active ? "on" : ""} aria-current=${active ? "page" : undefined} data-tip=${min ? n.label : undefined} aria-label=${min ? n.label : undefined}>
           <${Icon} name=${n.icon} />${!min && html`<span>${n.label}</span>`}${!min && c ? html`<span class="side-count mono">${c}</span>` : null}
         </a></li>`;
       })}
@@ -96,7 +96,7 @@ function Sidebar({ r, min }) {
     <span class="grow"></span>
     ${drafts > 0 && html`<button class="side-drafts" onClick=${openTivi}><span class="g-dot" aria-hidden="true"></span>${!min && html`<span><b class="mono">${drafts}</b> TIVI ${drafts === 1 ? "draft" : "drafts"} to review</span>`}</button>`}
     <ul class="side-nav">
-      <li><a href="/settings" class=${r.name === "settings" ? "on" : ""} title=${min ? "Settings" : undefined}><${Icon} name="settings" />${!min && html`<span>Settings</span>`}</a></li>
+      <li><a href="/settings" class=${r.name === "settings" ? "on" : ""} data-tip=${min ? "Settings" : undefined} aria-label=${min ? "Settings" : undefined}><${Icon} name="settings" />${!min && html`<span>Settings</span>`}</a></li>
     </ul>
     ${!min && user && html`<div class="side-user"><span class="avatar" aria-hidden="true">${(user.displayName || "?").slice(0, 1).toUpperCase()}</span><span class="side-user-n">${user.displayName}</span></div>`}
   </nav>`;
@@ -113,7 +113,7 @@ function TopBar({ r, narrow }) {
     <button class="search-btn" onClick=${() => setUi({ palette: true })} aria-label="Search and commands">
       <${Icon} name="search" size=${16} />${!narrow && html`<span>Search or command</span><kbd>${MOD} K</kbd>`}
     </button>
-    <button class="icon-btn add-btn" aria-label="New item" title="New item (N)" onClick=${() => setUi({ quickAdd: { mode: "item" } })}><${Icon} name="plus" /></button>
+    <button class="icon-btn add-btn" aria-label="New item" data-kbd="N" onClick=${() => setUi({ quickAdd: { mode: "item" } })}><${Icon} name="plus" /></button>
     ${narrow && html`<a class="icon-btn" href="/settings" aria-label="Settings"><${Icon} name="settings" /></a>`}
   </header>`;
 }
@@ -121,7 +121,7 @@ function TopBar({ r, narrow }) {
 function RailTab() {
   const mood = useTivi((s) => s.mood);
   const drafts = useTivi((s) => s.turns) && openProposals().length;
-  return html`<button class=${`rail-tab m-${mood}`} onClick=${() => setUi({ rail: true })} aria-label="Open TIVI" title=${`Open TIVI (${MOD} .)`}>
+  return html`<button class=${`rail-tab m-${mood}`} onClick=${() => setUi({ rail: true })} aria-label="Open TIVI" data-tip="Open TIVI" data-kbd=${`${MOD} .`}>
     <span class=${`tivi-mark m-${mood}`} aria-hidden="true"><i></i></span>${drafts ? html`<span class="rail-badge mono">${drafts}</span>` : null}
   </button>`;
 }

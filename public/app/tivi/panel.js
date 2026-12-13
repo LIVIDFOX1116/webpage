@@ -6,7 +6,7 @@ import { html } from "../html.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useTivi, send, stop, keep, discard, restoreTurn, clearConversation, addFiles, removeFile, setDraft, openProposals, tiviState } from "./tivi.js";
 import { stepGhost } from "./ghosts.js";
-import { Icon, md, MOD, confirmDialog } from "../ui.js";
+import { Icon, md, MOD, confirmDialog, shake, announce } from "../ui.js";
 import { useStore, setUi } from "../store.js";
 import { navigate } from "../router.js";
 
@@ -35,8 +35,8 @@ export function TiviPanel({ asSheet, onClose }) {
       <span class="tivi-name">TIVI</span>
       <span class="tivi-mood">${MOOD_LABEL[mood] || ""}</span>
       <span class="grow"></span>
-      ${turns.length > 0 && html`<button class="icon-btn" title="New conversation" aria-label="New conversation" onClick=${async () => { if (!openProposals().length || await confirmDialog({ title: "Start a new conversation?", body: "Proposals you haven't reviewed will be dropped.", ok: "Start over" })) clearConversation(); }}><${Icon} name="edit" /></button>`}
-      <button class="icon-btn" aria-label=${asSheet ? "Close TIVI" : "Hide TIVI"} title=${asSheet ? "Close" : `Hide (${MOD} .)`} onClick=${onClose}><${Icon} name=${asSheet ? "down" : "rail"} /></button>
+      ${turns.length > 0 && html`<button class="icon-btn" aria-label="New conversation" onClick=${async () => { if (!openProposals().length || await confirmDialog({ title: "Start a new conversation?", body: "Proposals you haven't reviewed will be dropped.", ok: "Start over" })) clearConversation(); }}><${Icon} name="edit" /></button>`}
+      <button class="icon-btn" aria-label=${asSheet ? "Close TIVI" : "Hide TIVI"} data-kbd=${asSheet ? undefined : `${MOD} .`} onClick=${onClose}><${Icon} name=${asSheet ? "down" : "rail"} /></button>
     </header>
     <div class="tivi-scroll" ref=${scroller} onScroll=${onScroll}>
       ${!linked && html`<div class="tivi-setup">
@@ -156,17 +156,17 @@ function Composer() {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
     if (e.key === "Escape" && busy) { e.preventDefault(); stop(); }
   };
-  return html`<form class="composer" onSubmit=${(e) => { e.preventDefault(); busy ? stop() : send(); }}
+  return html`<form class="composer" onSubmit=${(e) => { e.preventDefault(); if (busy) return stop(); if (!draft.trim() && !files.length) { shake(ta.current); ta.current?.focus(); announce("Type a message for TIVI first."); return; } send(); }}
       onDragOver=${(e) => e.preventDefault()} onDrop=${(e) => { e.preventDefault(); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); }}>
     ${files.length > 0 && html`<div class="comp-files">${files.map((f, i) => f ? html`<span class="file-chip">${f.preview ? html`<img src=${f.preview} alt="" />` : html`<${Icon} name="doc" size=${14} />`}${f.name}<button type="button" aria-label=${`Remove ${f.name}`} onClick=${() => removeFile(i)}><${Icon} name="x" size=${12} /></button></span>` : html`<span class="file-chip loading">Reading…</span>`)}</div>`}
     <div class="comp-row">
-      <button type="button" class="icon-btn" aria-label="Attach files" title="Attach images, PDFs or text" onClick=${() => fileIn.current.click()}><${Icon} name="clip" /></button>
+      <button type="button" class="icon-btn" aria-label="Attach files" data-tip="Attach images, PDFs or text" onClick=${() => fileIn.current.click()}><${Icon} name="clip" /></button>
       <input ref=${fileIn} type="file" multiple hidden accept="image/*,application/pdf,.txt,.md,.csv,.json" onChange=${(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <textarea ref=${ta} rows="1" placeholder="Ask TIVI to plan, move or break down…" aria-label="Message TIVI" value=${draft}
         onInput=${(e) => setDraft(e.target.value)} onKeyDown=${onKey}
         onFocus=${() => window.dispatchEvent(new CustomEvent("tivi:mood", { detail: { mood: "listening", soft: true } }))}
         onBlur=${() => window.dispatchEvent(new CustomEvent("tivi:mood", { detail: { mood: tiviState().mood, soft: true } }))}></textarea>
-      <button class=${`send ${busy ? "is-stop" : ""}`} aria-label=${busy ? "Stop TIVI" : "Send"} disabled=${!busy && !draft.trim() && !files.length}>
+      <button class=${`send ${busy ? "is-stop" : ""}`} aria-label=${busy ? "Stop TIVI" : "Send"} data-empty=${!busy && !draft.trim() && !files.length ? "1" : undefined}>
         <span class="send-ic"><${Icon} name="send" /></span><span class="stop-ic"><${Icon} name="stop" /></span>
       </button>
     </div>

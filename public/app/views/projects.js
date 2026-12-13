@@ -81,8 +81,8 @@ export function ProjectView({ r }) {
         <span class="grow"></span>
         <div class="seg" role="tablist" aria-label="Layout"><button role="tab" aria-selected=${layout === "board"} class=${layout === "board" ? "on" : ""} onClick=${() => setLayout("board")}>Board</button><button role="tab" aria-selected=${layout === "list"} class=${layout === "list" ? "on" : ""} onClick=${() => setLayout("list")}>List</button></div>
         <button class="btn sm tivi-btn" onClick=${() => { openTivi(); send(`Break down the project "${p.name}" into phases and tasks with sensible due dates${p.deadline ? ` before ${p.deadline}` : ""}.`); }}><${Icon} name="tivi" size=${15} /> Break down with TIVI</button>
-        <button class=${`icon-btn ${p.pinned ? "on" : ""}`} aria-pressed=${!!p.pinned} aria-label=${p.pinned ? "Unpin project" : "Pin project"} title=${p.pinned ? "Unpin" : "Pin to sidebar"} onClick=${() => updateProject(p.id, { pinned: !p.pinned })}><${Icon} name="pin" /></button>
-        <button class="icon-btn" aria-label="Delete project" title="Delete project" onClick=${async () => { if (await confirmDialog({ title: `Delete “${p.name}”?`, body: "Its phases, tasks and references go with it. You'll have a few seconds to undo." })) { navigate("/projects"); deleteProject(p.id); } }}><${Icon} name="trash" /></button>
+        <button class=${`icon-btn ${p.pinned ? "on" : ""}`} aria-pressed=${!!p.pinned} aria-label=${p.pinned ? "Unpin project" : "Pin project"} onClick=${() => updateProject(p.id, { pinned: !p.pinned })}><${Icon} name="pin" /></button>
+        <button class="icon-btn" aria-label="Delete project" onClick=${async () => { if (await confirmDialog({ title: `Delete “${p.name}”?`, body: "Its phases, tasks and references go with it. You'll have a few seconds to undo." })) { navigate("/projects"); deleteProject(p.id); } }}><${Icon} name="trash" /></button>
       </div>
     </header>
 
@@ -212,9 +212,9 @@ function References({ p, ghosts }) {
   return html`<section class="refs" aria-label="References">
     <div class="sec-head"><h2>References</h2><span class="count mono">${refs.length}</span></div>
     <form class="ref-add" onSubmit=${add}>
-      <input value=${url} onInput=${(e) => setUrl(e.target.value)} placeholder="Paste a link" aria-label="Link URL" />
-      <input value=${label} onInput=${(e) => setLabel(e.target.value)} placeholder="Label (optional)" aria-label="Link label" />
-      <button class="btn sm" disabled=${!url.trim()}>Add</button>
+      <label class="field"><span>Link</span><input value=${url} onInput=${(e) => setUrl(e.target.value)} placeholder="youtube.com/watch?v=…" required inputmode="url" autocomplete="url" /></label>
+      <label class="field"><span>Label (optional)</span><input value=${label} onInput=${(e) => setLabel(e.target.value)} placeholder="Lecture 4 notes" /></label>
+      <button class="btn sm">Add link</button>
     </form>
     <ul class="ref-list">
       ${refs.map((r) => { let host = r.url; try { host = new URL(r.url).hostname.replace("www.", ""); } catch {} return html`<li class="ref">

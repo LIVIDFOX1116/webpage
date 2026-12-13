@@ -25,8 +25,7 @@ export function ItemRow({ item, ghost, showDate = true, showProject = true, fade
     <${Check} checked=${item.done} label=${`${item.done ? "Mark not done" : "Mark done"}: ${item.title}`} onChange=${() => toggleItem(item)} />
     <span class="row-main">
       <button type="button" class="row-title" onClick=${(e) => { e.stopPropagation(); open(); }} onKeyDown=${keys}
-        aria-keyshortcuts=${onMove ? "Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" : undefined}
-        title=${onMove ? "Alt + arrow keys to reorder" : undefined}><span class="strike-t">${item.title}</span></button>
+        aria-keyshortcuts=${onMove ? "Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" : undefined}><span class="strike-t">${item.title}</span></button>
       ${(showProject && item.projectName) || (showDate && item.due) || item.priority === "high" ? html`<span class="row-meta">
         ${showProject && item.projectName && html`<span class="row-proj">${item.projectName}</span>`}
         ${showDate && item.due && html`<span class=${`row-date mono ${overdue ? "late" : ""}`}>${relDay(item.due)}</span>`}
@@ -47,7 +46,7 @@ export function Empty({ icon = "check", title, children }) {
 }
 
 export function Ring({ value, size = 36, label }) {
-  return html`<span class="ring" style=${`--fill:${Math.round(value * 100)};--size:${size}px`} role="img" aria-label=${label || `${Math.round(value * 100)}% done`}><span class="ring-n mono">${Math.round(value * 100)}</span></span>`;
+  return html`<span class="ring" style=${`--fill:${Math.round(value * 100)};--size:${size}px`} role="img" aria-label=${label || `${Math.round(value * 100)}% done`}>${size >= 40 ? html`<span class="ring-n mono">${Math.round(value * 100)}</span>` : null}</span>`;
 }
 export function Bar({ value, label }) {
   return html`<span class="bar" style=${`--fill:${Math.round(value * 100)}`} role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(value * 100)} aria-label=${label}></span>`;

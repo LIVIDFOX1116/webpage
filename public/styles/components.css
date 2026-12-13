@@ -57,6 +57,9 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, s
 }
 input::placeholder, textarea::placeholder { color: var(--n9); }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a9); background: var(--n1); }
+/* The border change alone is too faint a focus cue (keyboard skill): add a 2px ring for keyboard focus. */
+input:focus-visible, textarea:focus-visible, select:focus-visible { box-shadow: 0 0 0 2px oklch(from var(--a9) l c h / 0.45); }
+input:user-invalid, textarea:user-invalid { border-color: var(--danger); }
 input:focus-visible, textarea:focus-visible, select:focus-visible { box-shadow: 0 0 0 3px oklch(from var(--a9) l c h / 0.22); }
 textarea { resize: vertical; line-height: 1.5; }
 input[type="date"], input[type="datetime-local"] { font-family: var(--mono); font-size: var(--t-sm); color-scheme: inherit; }
@@ -249,3 +252,14 @@ dialog.confirm p { color: var(--n10); font-size: var(--t-sm); }
   transition: opacity var(--dur-3) var(--ease-out), scale var(--dur-3) var(--ease-out);
 }
 @starting-style { .menu[open] .menu-pop { opacity: 0; scale: var(--enter-scale); } }
+
+/* ─── Tooltip (see ui.js): verb-first label + optional shortcut kbd ─── */
+.tip {
+  position: fixed; inset: auto; margin: 0; z-index: 2147483001; pointer-events: none;
+  display: none; align-items: center; gap: 8px; max-width: 260px; padding: 4px 8px;
+  border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--n12); color: var(--n1);
+  font-size: var(--t-xs); line-height: 1.4; white-space: nowrap;
+}
+.tip.on { display: flex; transition: opacity var(--dur-2) var(--ease-out); }
+@starting-style { .tip.on { opacity: 0; } }
+.tip kbd { background: transparent; color: inherit; border-color: color-mix(in oklch, var(--n1) 35%, transparent); opacity: 0.8; }

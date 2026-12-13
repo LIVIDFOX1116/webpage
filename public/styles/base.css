@@ -22,7 +22,7 @@ code, kbd, .mono { font-family: var(--mono); font-feature-settings: "zero" 0, "s
 code { font-size: 0.92em; padding: 0.05em 0.35em; border-radius: var(--r-sm); background: var(--n4); }
 kbd {
   display: inline-grid; place-items: center; min-width: 1.5em; height: 1.4rem; padding: 0 0.35rem;
-  font-size: 0.6875rem; color: var(--n10); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--n3);
+  font-size: var(--t-xs); color: var(--n10); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--n3);
 }
 ::selection { background: oklch(from var(--a9) l c h / 0.35); }
 :focus-visible { outline: 2px solid var(--a9); outline-offset: 2px; border-radius: var(--r-sm); }
@@ -105,7 +105,7 @@ kbd {
 }
 .app[data-side="min"] .side-drafts { justify-content: center; padding: 10px 0; }
 .side-user { display: flex; align-items: center; gap: 10px; padding: 10px 8px 2px; margin-top: 6px; border-top: 1px solid var(--line); }
-.avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.6875rem; font-weight: 600; background: var(--a4); color: var(--a11); flex: none; }
+.avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: var(--t-xs); font-weight: 600; background: var(--a4); color: var(--a11); flex: none; }
 .side-user-n { font-size: var(--t-sm); color: var(--n11); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Top bar: slim */
@@ -136,7 +136,7 @@ kbd {
 .rail-tab:active { scale: var(--press-scale); }
 .rail-badge {
   position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-  font-size: 0.6875rem; line-height: 18px; text-align: center; background: var(--tivi); color: var(--n1); font-weight: 600;
+  font-size: var(--t-xs); line-height: 1.5; text-align: center; background: var(--tivi); color: var(--n1); font-weight: 600;
 }
 
 /* Glass — only on floating chrome (rail, palette, tab bar, sheet) */
@@ -158,7 +158,7 @@ kbd {
   }
   .tabbar a, .tab-tivi {
     position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    font-size: 0.6875rem; font-weight: 500; color: var(--n9); min-width: 44px;
+    font-size: var(--t-xs); font-weight: 500; color: var(--n9); min-width: 44px;
     transition: color var(--dur-2), scale var(--dur-1);
   }
   .tabbar a:active, .tab-tivi:active { scale: var(--press-scale); }

@@ -147,14 +147,14 @@ export function QuickAdd({ mode: initial = "item", preset = {} }) {
       </div>
       ${mode === "note"
         ? html`<textarea ref=${input} rows="4" value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Write it down…" onKeyDown=${(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit(e); }}></textarea>`
-        : html`<input ref=${input} value=${text} onInput=${(e) => setText(e.target.value)} placeholder=${mode === "item" ? "Essay draft fri !high #Project" : "Project name"} aria-label=${mode === "item" ? "New item" : "Project name"} />`}
+        : html`<input ref=${input} value=${text} onInput=${(e) => setText(e.target.value)} placeholder=${mode === "item" ? "Essay draft fri !high #Project" : "Project name"} aria-label=${mode === "item" ? "New item" : "Project name"} required />`}
       ${mode === "item" && html`<div class="quick-parse" aria-live="off">
         <span class=${`qp ${due ? "on" : ""}`}><${Icon} name="calendar" size=${13} />${due ? relDay(due) : "No date"}</span>
         <span class=${`qp ${parsed.priority === "high" ? "on hi" : ""}`}><${Icon} name="flag" size=${13} />${parsed.priority === "high" ? "High" : parsed.priority === "low" ? "Low" : "Normal"}</span>
         <span class=${`qp ${parsed.project ? "on" : ""}`}><${Icon} name="projects" size=${13} />${parsed.project ? parsed.project.name : "Inbox"}</span>
         <span class="grow"></span><span class="qp-hint">try “tomorrow”, “fri”, “!”, “#project”</span>
       </div>`}
-      <div class="quick-row"><span class="grow"></span><button type="button" class="btn ghost sm" onClick=${close}>Cancel</button><button class="btn sm accent" disabled=${!text.trim()}>Add ${mode}</button></div>
+      <div class="quick-row"><span class="grow"></span><button type="button" class="btn ghost sm" onClick=${close}>Cancel</button><button class="btn sm accent">Add ${mode}</button></div>
     </form>
   </div>`;
 }

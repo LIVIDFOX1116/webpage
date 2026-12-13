@@ -116,7 +116,7 @@ function Tivi() {
     <h3 class="set-sub">What TIVI remembers</h3>
     <p class="set-hint">TIVI saves short facts when you tell it something worth keeping. You can add or remove them.</p>
     <form class="mem-add" onSubmit=${async (e) => { e.preventDefault(); if (!memIn.trim()) return; const r = await post("/api/memory", { text: memIn.trim() }); if (r.ok) { setMemory([...(memory || []), r.data.memory]); setMemIn(""); } }}>
-      <input value=${memIn} onInput=${(e) => setMemIn(e.target.value)} placeholder="e.g. I study best before noon" aria-label="New memory" /><button class="btn sm" disabled=${!memIn.trim()}>Add</button>
+      <input value=${memIn} onInput=${(e) => setMemIn(e.target.value)} placeholder="e.g. I study best before noon" aria-label="New memory" required /><button class="btn sm">Add memory</button>
     </form>
     <ul class="mem-list">${(memory || []).map((m) => html`<li><${Icon} name="brain" size=${14} /><span>${m.text}</span><button class="icon-btn sm" aria-label="Forget this" onClick=${async () => { await del(`/api/memory/${m.id}`); setMemory(memory.filter((x) => x.id !== m.id)); }}><${Icon} name="x" size=${14} /></button></li>`)}</ul>
     ${memory?.length > 0 && html`<button class="link-btn danger-txt" onClick=${async () => { if (await confirmDialog({ title: "Forget everything?", ok: "Forget all" })) { await del("/api/memory"); setMemory([]); } }}>Forget everything</button>`}
@@ -135,9 +135,9 @@ function Reminders() {
       ${perm === "default" && html`<button class="btn sm" onClick=${async () => setPerm(await Notification.requestPermission())}>Allow</button>`}
     <//>
     <form class="rem-add" onSubmit=${async (e) => { e.preventDefault(); if (!text.trim() || !at) return; if (await addReminder(text.trim(), new Date(at).getTime())) { setText(""); setAt(""); toast("Reminder set", { tone: "ok", ms: 2500 }); } }}>
-      <input value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Remind me to…" aria-label="Reminder text" />
-      <input type="datetime-local" value=${at} onInput=${(e) => setAt(e.target.value)} aria-label="When" />
-      <button class="btn sm" disabled=${!text.trim() || !at}>Add</button>
+      <input value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Remind me to…" aria-label="Reminder text" required />
+      <input type="datetime-local" value=${at} onInput=${(e) => setAt(e.target.value)} aria-label="When" required />
+      <button class="btn sm">Add reminder</button>
     </form>
     <ul class="mem-list">${upcoming.map((r) => html`<li><${Icon} name="bell" size=${14} /><span>${r.text}</span><span class="mono muted">${relDay(ds(new Date(r.at)))} ${hhmm(r.at)}</span><button class="icon-btn sm" aria-label="Delete reminder" onClick=${() => deleteReminder(r.id)}><${Icon} name="x" size=${14} /></button></li>`)}</ul>
     ${upcoming.length === 0 && html`<p class="hint">No reminders waiting.</p>`}

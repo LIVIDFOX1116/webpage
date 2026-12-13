@@ -52,18 +52,18 @@ export function TodayView() {
           <${SectionHead} title="Overdue" count=${overdue.length}>
             <button class="link-btn" onClick=${() => ritual("Some of my items are overdue. Reschedule them to realistic days.")}>Reschedule with TIVI</button>
           <//>
-          ${overdue.map((i) => html`<${ItemRow} key=${i.key} item=${i} ghost=${ghostOf(i)} extra=${html`<button class="icon-btn sm" title="Do today" aria-label=${`Pull ${i.title} into today`} onClick=${() => setDayPlan((p) => ({ ...p, pinned: [...new Set([...p.pinned, i.key])] }))}><${Icon} name="today" size=${15} /></button>`} />`)}
+          ${overdue.map((i) => html`<${ItemRow} key=${i.key} item=${i} ghost=${ghostOf(i)} extra=${html`<button class="icon-btn sm" data-tip="Do today" aria-label=${`Pull ${i.title} into today`} onClick=${() => setDayPlan((p) => ({ ...p, pinned: [...new Set([...p.pinned, i.key])] }))}><${Icon} name="today" size=${15} /></button>`} />`)}
         </div>`}
         <div class="sec">
           <${SectionHead} title="Today" count=${dueToday.length} />
-          ${dueToday.map((i) => html`<${ItemRow} key=${i.key} item=${i} ghost=${ghostOf(i)} showDate=${i.due !== t} extra=${html`<button class="icon-btn sm" title="This evening" aria-label=${`Move ${i.title} to this evening`} onClick=${() => toEvening(i)}><${Icon} name="moon" size=${15} /></button>`} />`)}
+          ${dueToday.map((i) => html`<${ItemRow} key=${i.key} item=${i} ghost=${ghostOf(i)} showDate=${i.due !== t} extra=${html`<button class="icon-btn sm" data-tip="Move to this evening" aria-label=${`Move ${i.title} to this evening`} onClick=${() => toEvening(i)}><${Icon} name="moon" size=${15} /></button>`} />`)}
           ${todayGhosts.map(({ turn, p }) => html`<${GhostRow} key=${p.pid} turn=${turn} p=${p} showDate=${false} />`)}
           ${leaving.map(({ turn, p }) => html`<${GhostRow} key=${"l" + p.pid} turn=${turn} p=${p} showDate=${false} leaving />`)}
           ${dueToday.length === 0 && todayGhosts.length === 0 && html`<${Empty} icon="today" title="Nothing for today yet">Add something above, or ask TIVI to plan your day.<//>`}
         </div>
         <div class="sec evening">
           <${SectionHead} title="This Evening" count=${evening.length}><${Icon} name="moon" size=${15} /><//>
-          ${evening.map((i) => html`<${ItemRow} key=${i.key} item=${i} ghost=${ghostOf(i)} extra=${html`<button class="icon-btn sm" title="Back to today" aria-label=${`Move ${i.title} back to today`} onClick=${() => toDay(i)}><${Icon} name="today" size=${15} /></button>`} />`)}
+          ${evening.map((i) => html`<${ItemRow} key=${i.key} item=${i} ghost=${ghostOf(i)} extra=${html`<button class="icon-btn sm" data-tip="Move back to today" aria-label=${`Move ${i.title} back to today`} onClick=${() => toDay(i)}><${Icon} name="today" size=${15} /></button>`} />`)}
           ${evening.length === 0 && html`<p class="hint">Move lighter things here with the moon button.</p>`}
         </div>
         ${doneToday.length > 0 && html`<details class="sec done-sec"><summary><${SectionHead} title="Done today" count=${doneToday.length} /></summary>

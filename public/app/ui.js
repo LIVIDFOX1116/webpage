@@ -193,3 +193,59 @@ addEventListener("click", (e) => {
   const b = e.target.closest?.("details.menu .menu-pop button");
   if (b) b.closest("details").open = false;
 });
+
+/* ─── Tooltips (icon-buttons skill): one top-layer element shared by every
+   icon button and [data-tip] control. Shows on hover (after 400 ms) and at
+   once on keyboard focus; hides on leave, blur, Esc, scroll or press. Text is
+   data-tip or the aria-label; data-kbd adds the shortcut in a <kbd>. It is
+   aria-hidden: the control's own aria-label stays its accessible name. ─── */
+const TIP_SEL = "[data-tip], .icon-btn[aria-label]";
+let tipEl, tipFor = null, tipTimer;
+function tipNode() {
+  if (tipEl) return tipEl;
+  tipEl = document.createElement("div");
+  tipEl.className = "tip"; tipEl.setAttribute("aria-hidden", "true");
+  try { tipEl.popover = "manual"; } catch { /* no popover: stays position:fixed */ }
+  document.body.appendChild(tipEl);
+  return tipEl;
+}
+function showTip(el) {
+  const text = el.dataset.tip || el.getAttribute("aria-label");
+  if (!text || el.closest("[inert]")) return;
+  const t = tipNode();
+  t.innerHTML = `<span>${esc(text)}</span>${el.dataset.kbd ? `<kbd>${esc(el.dataset.kbd)}</kbd>` : ""}`;
+  try { t.showPopover(); } catch { /* unsupported */ }
+  t.classList.add("on");
+  const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight, pad = 8;
+  let top = r.bottom + 6;
+  if (top + h > innerHeight - pad) top = r.top - h - 6;
+  const left = Math.min(Math.max(pad, r.left + r.width / 2 - w / 2), innerWidth - w - pad);
+  t.style.left = `${left}px`; t.style.top = `${top}px`;
+  tipFor = el;
+}
+function hideTip() {
+  clearTimeout(tipTimer); tipFor = null;
+  if (!tipEl) return;
+  tipEl.classList.remove("on");
+  try { tipEl.hidePopover(); } catch { /* unsupported */ }
+}
+addEventListener("pointerover", (e) => {
+  if (e.pointerType !== "mouse") return;
+  const el = e.target.closest?.(TIP_SEL);
+  if (el === tipFor) return;
+  hideTip();
+  if (el) tipTimer = setTimeout(() => showTip(el), 400);
+});
+addEventListener("focusin", (e) => {
+  const el = e.target.closest?.(TIP_SEL);
+  hideTip();
+  if (el && el.matches(":focus-visible")) showTip(el);
+});
+addEventListener("focusout", hideTip);
+addEventListener("pointerdown", hideTip, true);
+addEventListener("scroll", hideTip, true);
+addEventListener("keydown", (e) => { if (e.key === "Escape" && tipFor) hideTip(); }, true);
+
+/* A field the browser rejects on submit (required, type) shakes once; the
+   browser's own message is the text cue, and it focuses the field. */
+addEventListener("invalid", (e) => shake(e.target), true);

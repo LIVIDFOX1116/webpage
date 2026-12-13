@@ -18,9 +18,9 @@ export function NotesView() {
   return html`<div class="notes">
     <header class="page-head"><div><h1>Notes</h1><p class="lede">Thoughts you don't want to lose. TIVI reads these too.</p></div></header>
     <form class="capture" onSubmit=${save}>
-      <textarea rows="3" value=${v} onInput=${(e) => setV(e.target.value)} placeholder="Write something down…" aria-label="New note"
+      <textarea rows="3" value=${v} onInput=${(e) => setV(e.target.value)} placeholder="Write something down…" aria-label="New note" required
         onKeyDown=${(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save(e); }}></textarea>
-      <div class="capture-row"><span class="hint">${v ? "⌘/Ctrl + Enter to save" : ""}</span><span class="grow"></span><button class="btn sm accent" disabled=${!v.trim()}>Save note</button></div>
+      <div class="capture-row"><span class="hint">${v ? "⌘/Ctrl + Enter to save" : ""}</span><span class="grow"></span><button class="btn sm accent">Save note</button></div>
     </form>
     ${notes.length > 6 && html`<label class="search-in"><${Icon} name="search" size=${15} /><input value=${q} onInput=${(e) => setQ(e.target.value)} placeholder="Filter notes" aria-label="Filter notes" /></label>`}
     <div class="note-list">
@@ -31,6 +31,6 @@ export function NotesView() {
           <button class="icon-btn sm" aria-label="Delete note" onClick=${() => deleteNote(n.id)}><${Icon} name="trash" size=${14} /></button></footer>
       </article>`)}
     </div>
-    ${notes.length === 0 && ghosts.length === 0 && html`<${Empty} icon="notes" title="No notes yet" />`}
+    ${notes.length === 0 && ghosts.length === 0 && html`<${Empty} icon="notes" title="No notes yet">Write one above. TIVI reads your notes when it plans, so ideas don't get lost.<//>`}
   </div>`;
 }
