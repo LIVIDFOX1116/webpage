@@ -358,6 +358,20 @@ function refTypeOf(url) {
 }
 function ytIdOf(url) { const m = url.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/); return m ? m[1] : null; }
 
+const DOW3 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-12-16" → "Wed 16 Dec" (the year only when it isn't this year). */
+export function dayLabel(iso, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  if (!m) return iso;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return `${DOW3[d.getDay()]} ${d.getDate()} ${MON3[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ""}`;
+}
+/** Every ISO date in a label written with its weekday. */
+export function withWeekdays(text, now = new Date()) {
+  return String(text || "").replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => dayLabel(iso, now));
+}
+
 function hashOf(p) {
   const core = { type: p.type, targetId: p.targetId || null, projectId: p.projectId || null, projectRef: p.projectRef || null, phaseId: p.phaseId || null, phaseTitle: p.phaseTitle || null, fields: p.fields, choices: p.choices || null };
   return crypto.createHash("sha256").update(JSON.stringify(core)).digest("hex").slice(0, 16);
@@ -613,6 +627,9 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
   p.tierReasons = [...new Set(tierReasons)];
   p.tier = p.tierReasons.length ? 2 : 1;
   p.hash = hashOf(p);
+  // People check dates by weekday ("Wed 16 Dec"), and a wrong weekday from the
+  // model is easy to spot that way. Display only: the label isn't in the hash.
+  p.label = withWeekdays(p.label, now);
   return { ok: true, proposal: p };
 }
 

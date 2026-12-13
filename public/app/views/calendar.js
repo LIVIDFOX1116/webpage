@@ -28,7 +28,8 @@ export function CalendarView() {
     ro.observe(grid.current);
     return () => ro.disconnect();
   });
-  const fitChip = (title) => (fonts && cellW > 60 ? clampLines(title, "400 12px Geist", cellW - 30, 1) : title);
+  // A flagged chip loses 14px to its flag glyph (priority is never colour alone).
+  const fitChip = (title, flagged) => (fonts && cellW > 60 ? clampLines(title, "400 12px Geist", cellW - 30 - (flagged ? 14 : 0), 1) : title);
   const open = useOpen();
   const t = today();
   const [mode, setMode] = useState(innerWidth < 700 ? "week" : "month");
@@ -95,7 +96,7 @@ export function CalendarView() {
             <span class="cell-n mono">${dd.getDate()}</span>
             <div class="cell-items">
               ${shown.map((i) => html`<div class=${`chip ${i.done ? "done" : ""} ${i.priority === "high" ? "hi" : ""} ${ghostFor(open, i.kind, i.id) ? "has-ghost" : ""}`} draggable="true"
-                  onDragStart=${(e) => { e.stopPropagation(); e.dataTransfer.setData("text/x-item", i.key); }} onClick=${(e) => { e.stopPropagation(); setUi({ inspector: i.key }); }} title=${i.title}>${fitChip(i.title)}</div>`)}
+                  onDragStart=${(e) => { e.stopPropagation(); e.dataTransfer.setData("text/x-item", i.key); }} onClick=${(e) => { e.stopPropagation(); setUi({ inspector: i.key }); }} title=${i.title}>${i.priority === "high" ? html`<${Icon} name="flag" size=${10} label="High priority" />` : null}${fitChip(i.title, i.priority === "high")}</div>`)}
               ${gs.slice(0, 2).map(({ turn, p }) => html`<${GhostChip} key=${p.pid} turn=${turn} p=${p} />`)}
               ${list.length - shown.length + Math.max(0, gs.length - 2) > 0 && html`<span class="more mono">+${list.length - shown.length + Math.max(0, gs.length - 2)}</span>`}
             </div>

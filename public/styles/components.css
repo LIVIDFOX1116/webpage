@@ -5,7 +5,7 @@
 
 /* ─── Buttons ─── */
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 4px 16px;
   border-radius: var(--r-lg); font-weight: 500; white-space: nowrap; text-transform: lowercase;
   color: var(--n12); background: transparent; border: 1px solid var(--line-strong);
   transition: background-color var(--dur-2), border-color var(--dur-2), color var(--dur-2), scale var(--dur-1);
@@ -13,7 +13,7 @@
 .btn:hover { background: var(--n2); }
 .btn:active { scale: var(--press-scale); }
 .btn:disabled { background: var(--n2); color: var(--n9); border-color: var(--line); cursor: not-allowed; scale: 1; }
-.btn.sm { height: 32px; padding: 0 12px; font-size: var(--t-sm); }
+.btn.sm { min-height: 32px; padding: 4px 12px; font-size: var(--t-sm); }
 .btn.wide { width: 100%; height: 40px; }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--n11); }
 .btn.ghost:hover { background: var(--n2); color: var(--n12); }

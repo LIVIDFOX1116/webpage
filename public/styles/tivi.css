@@ -119,8 +119,8 @@
 .choice input { accent-color: var(--tivi); }
 .card-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .card-acts .link-btn { margin-left: auto; }
-.btn.tivi-keep { background: var(--tivi); color: var(--on-tivi); border-color: transparent; }
-.btn.tivi-keep:hover { background: var(--tivi-strong); }
+.btn.tivi-keep { background: oklch(from var(--tivi) l c h / 0.16); color: var(--tivi-ink); border-color: var(--tivi-line); }
+.btn.tivi-keep:hover { background: oklch(from var(--tivi) l c h / 0.26); }
 /* Kept: solidify — dashed aurora → solid neutral */
 .card.st-applied { border-style: solid; border-color: var(--line-strong); background: oklch(from var(--n3) l c h / 0.7); }
 .card.st-applied .card-tag { color: var(--n10); }
@@ -157,7 +157,7 @@
 .comp-row textarea { resize: none; min-height: 36px; max-height: 172px; padding: 8px 12px !important; line-height: 1.45; border-radius: var(--r-lg) !important; background: var(--n1) !important; overflow-y: hidden; scrollbar-width: none; white-space: pre-wrap; }
 .comp-row textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .comp-row textarea:focus { outline: 2px solid var(--tivi); outline-offset: 2px; }
-.send { position: relative; width: 36px; height: 36px; flex: none; border-radius: var(--r-pill); background: var(--tivi); color: var(--on-tivi); display: grid; place-items: center; transition: background-color var(--dur-3), opacity var(--dur-3), scale var(--dur-1); }
+.send { position: relative; width: 36px; height: 36px; flex: none; border-radius: var(--r-pill); background: oklch(from var(--tivi) l c h / 0.16); color: var(--tivi-ink); box-shadow: inset 0 0 0 1px var(--tivi-line); display: grid; place-items: center; transition: background-color var(--dur-3), opacity var(--dur-3), scale var(--dur-1); }
 .send[data-empty] { opacity: 0.5; }
 .send:active { scale: var(--press-scale); }
 .send > span { grid-area: 1 / 1; display: grid; place-items: center; transition: opacity var(--dur-3), scale var(--dur-3) var(--ease-out), filter var(--dur-3); }
@@ -173,8 +173,8 @@
 .g-tag { font: 400 var(--t-xs)/1.2 var(--font); text-transform: lowercase; color: var(--tivi-ink); white-space: nowrap; }
 .g-acts { display: inline-flex; gap: 4px; flex: none; }
 .g-keep, .g-drop { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-pill); font-size: var(--t-xs); font-weight: 500; text-transform: lowercase; transition: background-color var(--dur-2), scale var(--dur-1); }
-.g-keep { background: var(--tivi); color: var(--on-tivi); }
-.g-keep:hover { background: var(--tivi-strong); }
+.g-keep { background: oklch(from var(--tivi) l c h / 0.16); color: var(--tivi-ink); box-shadow: inset 0 0 0 1px var(--tivi-line); }
+.g-keep:hover { background: oklch(from var(--tivi) l c h / 0.26); }
 .g-drop { color: var(--n10); padding: 0 8px; }
 .g-drop:hover { background: var(--n4); color: var(--n12); }
 .g-keep:active, .g-drop:active { scale: var(--press-scale); }
@@ -260,3 +260,9 @@ dialog.sheet .tivi-head { padding-top: 0; height: var(--top-h); cursor: grab; to
 .strip-count { min-width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--tivi); color: var(--on-tivi); font-size: var(--t-xs); }
 .strip-status { writing-mode: vertical-rl; font-size: var(--t-sm); color: var(--tivi-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 60vh; }
 .tivi-strip.m-idle .strip-status { color: var(--n10); }
+
+/* One colour, one meaning (Apple color.md): solid accent is only ever YOUR action.
+   TIVI controls are tinted and outlined in its hue, so even when TIVI matches the
+   accent, its suggestions never look like your own buttons. */
+.batch-note { flex-basis: 100%; order: 9; font-size: var(--t-xs); color: var(--n10); }
+.send.is-stop { box-shadow: none; }

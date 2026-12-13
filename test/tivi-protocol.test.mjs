@@ -214,3 +214,13 @@ test("the id's prefix corrects a mismatched verb (update_task on a work item)", 
   assert.equal(v.proposal.targetId, "W-A");
   assert.deepEqual(v.proposal.diff.map(d => [d.field, d.to]), [["deadline", "2030-01-04"]]);
 });
+
+test("labels show dates with their weekday so a wrong day is easy to spot", async () => {
+  const { withWeekdays, dayLabel } = await import("../server/tivi-protocol.js");
+  const now = new Date(2026, 11, 13);
+  assert.equal(dayLabel("2026-12-16", now), "Wed 16 Dec");
+  assert.equal(dayLabel("2027-01-05", now), "Tue 5 Jan 2027");
+  assert.equal(withWeekdays('Update "Essay": due 2026-12-19', now), 'Update "Essay": due Sat 19 Dec');
+  const v = validateProposal({ type: "update_work", id: "w1", deadline: "2030-01-04", why: "x" }, ctxFor(fixture()), { pid: "q1" });
+  assert.match(v.proposal.label, /Fri 4 Jan 2030/);
+});

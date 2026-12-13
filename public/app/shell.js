@@ -94,11 +94,11 @@ function Sidebar({ r, min }) {
         </a></li>`;
       })}
     </ul>
+    ${drafts > 0 && html`<button class="side-drafts" onClick=${openTivi}><span class="g-dot" aria-hidden="true"></span>${!min && html`<span><b class="mono">${drafts}</b> TIVI ${drafts === 1 ? "draft" : "drafts"} to review</span>`}</button>`}
     ${!min && pinned.length > 0 && html`<div class="side-group"><p class="side-label">Pinned</p><ul class="side-nav">
       ${pinned.map((p) => html`<li><a href=${`/projects/${p.id}`} class=${r.id === p.id ? "on" : ""}><span class="pin-dot" aria-hidden="true"></span><span>${p.name}</span></a></li>`)}
     </ul></div>`}
     <span class="grow"></span>
-    ${drafts > 0 && html`<button class="side-drafts" onClick=${openTivi}><span class="g-dot" aria-hidden="true"></span>${!min && html`<span><b class="mono">${drafts}</b> TIVI ${drafts === 1 ? "draft" : "drafts"} to review</span>`}</button>`}
     <ul class="side-nav">
       <li><a href="/settings" class=${r.name === "settings" ? "on" : ""} data-tip=${min ? "Settings" : undefined} aria-label=${min ? "Settings" : undefined}><${Icon} name="settings" />${!min && html`<span>Settings</span>`}</a></li>
     </ul>

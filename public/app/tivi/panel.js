@@ -12,7 +12,7 @@ import { navigate } from "../router.js";
 import { useFontsReady, shrinkWidth, textHeight, fontOf } from "../textfit.js";
 
 const SUGGEST = [
-  { t: "Plan my day", hint: "Today and This Evening, with focus blocks" },
+  { t: "Plan my day", hint: "Today and this evening, with focus blocks" },
   { t: "What's slipping?", hint: "Overdue and at-risk items" },
   { t: "Plan my week", hint: "Spread the load across the days" },
   { t: "Break down my biggest project", hint: "Phases and tasks with dates" },
@@ -63,7 +63,7 @@ export function TiviPanel({ asSheet, onClose }) {
         <button class="btn sm" onClick=${() => { navigate("/settings/tivi"); onClose && asSheet && onClose(); }}>Open TIVI settings</button>
       </div>`}
       ${turns.length === 0 && html`<div class="tivi-empty">
-        <p class="tivi-hello">I plan with you, out loud. Everything I suggest shows up on your timeline as a draft. You keep what you like.</p>
+        <p class="tivi-hello">I plan with you, out loud. Everything I suggest shows up on your timeline as a draft. You keep what you like. I can get dates wrong, so check the day before you keep.</p>
         <div class="suggest">${SUGGEST.map((s) => html`<button class="suggest-btn" onClick=${() => send(s.t)}><span>${s.t}</span><small>${s.hint}</small></button>`)}</div>
       </div>`}
       ${turns.map((t) => html`<${Turn} key=${t.id} t=${t} />`)}
@@ -79,7 +79,7 @@ function Turn({ t }) {
     <${YouBubble} t=${t} />
     <div class="answer">
       <${Status} t=${t} />
-      ${t.thinking && html`<details class="thinking"><summary>${t.live && !t.say ? "Thinking" : "How I thought about it"}</summary><div class="thinking-body">${t.thinking}</div></details>`}
+      ${t.thinking && html`<details class="thinking"><summary>${t.live && !t.say ? "thinking" : "how I thought about it"}</summary><div class="thinking-body">${t.thinking}</div></details>`}
       ${t.plan.length > 0 && html`<ol class="plan" aria-label="Plan">${t.plan.map((s) => html`<li class=${s.status}><span class="plan-ic" aria-hidden="true"></span><span>${s.text}</span><span class="sr-only">${s.status === "completed" ? "(done)" : s.status === "inProgress" ? "(in progress)" : s.status === "canceled" ? "(stopped)" : ""}</span></li>`)}</ol>`}
       ${t.say && (t.sayDone || !t.live
         ? html`<div class="say md" dangerouslySetInnerHTML=${{ __html: md(t.say.trim()) }}></div>`
@@ -130,7 +130,16 @@ function Card({ t, p }) {
     </div>`}
   </div>`;
 }
-const fmt = (v) => (v === null || v === undefined || v === "" ? "none" : String(v));
+// Dates read with their weekday ("Wed 16 Dec", "Wed 16 Dec 18:30") so a wrong day stands out.
+const DOW3 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const fmt = (v) => {
+  if (v === null || v === undefined || v === "") return "none";
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?/.exec(String(v));
+  if (!m) return String(v);
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return `${DOW3[d.getDay()]} ${d.getDate()} ${MON3[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ""}${m[4] ? ` ${m[4]}` : ""}`;
+};
 function locate(p) {
   if (!stepGhostTo(p.pid)) {
     navigate(p.ghost?.date ? "/calendar" : "/today");
@@ -156,6 +165,7 @@ function BatchBar() {
   const byTurn = (list) => { const m = new Map(); for (const { turn, p } of list) m.set(turn.id, [...(m.get(turn.id) || []), p.pid]); return m; };
   return html`<div class="batch" role="region" aria-label="Review all changes">
     <span class="batch-count"><b class="mono">${open.length}</b> drafts${risky ? html`<span class="t2-txt">${risky} need your OK</span>` : ""}</span>
+    <span class="batch-note">TIVI can get dates wrong. Check the day before you keep.</span>
     <span class="grow"></span>
     <button class="icon-btn" aria-label="Previous draft on the timeline" onClick=${() => stepGhost(-1) || navigate("/calendar")}><${Icon} name="left" /></button>
     <button class="icon-btn" aria-label="Next draft on the timeline" onClick=${() => stepGhost(1) || navigate("/calendar")}><${Icon} name="right" /></button>
