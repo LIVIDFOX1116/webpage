@@ -13,7 +13,7 @@ import { markOffline, markOnline } from "../offline.js";
 const OUTBOX = "tl_tivi_outbox";
 const readQ = () => { try { return JSON.parse(localStorage.getItem(OUTBOX) || "[]"); } catch { return []; } };
 const writeQ = (q) => localStorage.setItem(OUTBOX, JSON.stringify(q));
-const QUEUED_SAY = "I've saved this. I'll work on it as soon as I can reach TIMELINE, and the changes will wait here for you to keep.";
+const QUEUED_SAY = "I've saved this. I'll work on it as soon as I can reach Timeline, and the changes will wait here for you to keep.";
 function queueTurn(id, message, hadFiles) {
   writeQ([...readQ().filter((x) => x.id !== id), { id, message, at: Date.now() }]);
   patchTurn(id, () => ({

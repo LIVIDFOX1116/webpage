@@ -83,14 +83,14 @@ export async function pushSubscription() {
 }
 /** Ask permission, subscribe this device, and register it with the server. */
 export async function enablePush(api) {
-  if (!pushSupported()) throw new Error("This browser can't do notifications here. On iPhone, add TIMELINE to your Home Screen first, and it needs the https address.");
+  if (!pushSupported()) throw new Error("This browser can't do notifications here. On iPhone, add Timeline to your Home Screen first, and it needs the https address.");
   const perm = await Notification.requestPermission();
   if (perm !== "granted") throw new Error(perm === "denied" ? "Notifications are blocked. Allow them in this browser's site settings." : "Notifications weren't allowed.");
   const reg = (await navigator.serviceWorker.getRegistration()) || (await registerSW());
   if (!reg) throw new Error("The offline helper couldn't start.");
   await navigator.serviceWorker.ready;
   const k = await api("/api/push/key");
-  if (!k.ok) throw new Error(k.data.error || "Couldn't reach TIMELINE.");
+  if (!k.ok) throw new Error(k.data.error || "Couldn't reach Timeline.");
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.data.key) });
   const device = /iphone|ipad/i.test(navigator.userAgent) ? "iPhone" : /android/i.test(navigator.userAgent) ? "Android" : /mac/i.test(navigator.userAgent) ? "Mac" : /windows/i.test(navigator.userAgent) ? "Windows" : "This device";

@@ -35,7 +35,7 @@ export function Shell() {
   const ui = useStore((s) => s.ui);
   const narrow = useNarrow();
   useShortcuts();
-  useEffect(() => { document.title = `${TITLES[r.name] || "TIMELINE"} · TIMELINE`; }, [r.name]);
+  useEffect(() => { document.title = `${TITLES[r.name] || "Timeline"} · Timeline`; }, [r.name]);
   const view = { today: TodayView, upcoming: UpcomingView, calendar: CalendarView, projects: ProjectsView, project: ProjectView, notes: NotesView, activity: ActivityView, settings: SettingsView }[r.name] || TodayView;
   const View = view;
   // The rail is open (true), collapsed to a strip ("min") or hidden (false); remember it.
@@ -113,7 +113,7 @@ function NetChip() {
   useEffect(() => onNet(setN), []);
   if (n.online && !n.pending && !n.syncing) return null;
   const text = n.syncing ? "Syncing…" : !n.online ? (n.pending ? `Offline · ${n.pending} waiting` : "Offline") : `${n.pending} waiting to sync`;
-  return html`<button class="net-chip" onClick=${() => syncNow()} title="Changes made offline are kept on this device and sent when TIMELINE can reach the server. Select to try now." aria-live="polite">
+  return html`<button class="net-chip" onClick=${() => syncNow()} title="Changes made offline are kept on this device and sent when Timeline can reach the server. Select to try now." aria-live="polite">
     <span class=${`net-dot ${n.online ? "" : "off"}`} aria-hidden="true"></span>${text}
   </button>`;
 }

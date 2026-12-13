@@ -20,7 +20,7 @@ export async function api(path, { method = "GET", body, signal, keepalive, noQue
     if (e.name === "AbortError") throw e;
     markOffline();
     if (!noQueue && queueable(path, method)) { enqueue(path, method, body); return { ok: true, status: 0, queued: true, data: {} }; }
-    return { ok: false, status: 0, data: { error: "Can't reach TIMELINE right now. You're offline, or the server is off." } };
+    return { ok: false, status: 0, data: { error: "Can't reach Timeline right now. You're offline, or the server is off." } };
   }
   markOnline();
   let data = {};

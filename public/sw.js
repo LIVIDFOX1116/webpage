@@ -39,7 +39,7 @@ self.addEventListener("fetch", (e) => {
         if (res.ok) (await caches.open(CACHE)).put("/index.html", res.clone());
         return res;
       } catch {
-        return (await caches.match("/index.html")) || new Response("TIMELINE is offline and hasn't been opened on this device before.", { status: 503, headers: { "Content-Type": "text/plain" } });
+        return (await caches.match("/index.html")) || new Response("Timeline is offline and hasn't been opened on this device before.", { status: 503, headers: { "Content-Type": "text/plain" } });
       }
     })());
     return;
@@ -58,9 +58,9 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(d.title || "TIMELINE", {
+  e.waitUntil(self.registration.showNotification(d.title || "Timeline", {
     body: d.body || "", tag: d.tag, renotify: !!d.tag,
-    icon: "/icons/icon-192.png", badge: "/icons/icon-192.png",
+    icon: "/icons/icon-192.png", badge: "/icons/badge-96.png",
     data: { url: d.url || "/today" },
   }));
 });

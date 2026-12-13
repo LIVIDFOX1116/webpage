@@ -65,7 +65,7 @@ setInterval(() => {
     if (r.fired || fired.has(r.id) || r.at > now || now - r.at > 6 * 3600 * 1000) continue;
     fired.add(r.id);
     toast(`Reminder: ${r.text}`, { tone: "info", ms: 15000 });
-    try { if (!pushOn && Notification.permission === "granted") new Notification("TIMELINE", { body: r.text, icon: "/icons/icon-192.png" }); } catch { /* not available */ }
+    try { if (!pushOn && Notification.permission === "granted") new Notification("Reminder", { body: r.text, icon: "/icons/icon-192.png", badge: "/icons/badge-96.png" }); } catch { /* not available */ }
     markReminderFired(r.id);
   }
 }, 20000);

@@ -601,7 +601,7 @@ app.post("/api/push/test", requireAuth, async (req, res) => {
   const endpoint = String((req.body || {}).endpoint || "");
   const subs = ((db.pushSubs || {})[req.user.id] || []).filter((s) => !endpoint || s.endpoint === endpoint);
   if (!subs.length) return res.status(400).json({ error: "This device isn't set up for notifications yet." });
-  const results = await Promise.all(subs.map((s) => sendPush(s, { title: "TIMELINE", body: "Notifications work on this device.", tag: "test", url: "/settings/reminders" })));
+  const results = await Promise.all(subs.map((s) => sendPush(s, { title: "Timeline", body: "Notifications work on this device.", tag: "test", url: "/settings/reminders" })));
   if (!results.some((r) => r.ok)) return res.status(502).json({ error: `The push service refused it (${results.map((r) => r.status).join(", ")}).` });
   res.json({ ok: true });
 });

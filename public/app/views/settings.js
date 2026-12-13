@@ -152,8 +152,8 @@ function Reminders() {
   const digestTimes = ["06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "10:00"];
   return html`<section class="set-card">
     <h2>Reminders</h2>
-    <p class="set-intro">TIMELINE can notify this device even when the app is closed: each reminder at its time, and a short summary of your day each morning. Turn it on separately on each phone and laptop.</p>
-    <${Row} label="Notifications on this device" hint=${!push.supported ? "Not available here. It needs the https address; on iPhone, add TIMELINE to your Home Screen first and open it from there." : push.on ? "On. Works with TIMELINE closed, while your PC is running the server." : "Off."}>
+    <p class="set-intro">Timeline can notify this device even when the app is closed: each reminder at its time, and a short summary of your day each morning. Turn it on separately on each phone and laptop.</p>
+    <${Row} label="Notifications on this device" hint=${!push.supported ? "Not available here. It needs the https address; on iPhone, add Timeline to your Home Screen first and open it from there." : push.on ? "On. Works with TIMELINE closed, while your PC is running the server." : "Off."}>
       ${push.supported && html`<${Toggle} on=${push.on} onChange=${(v) => !push.busy && toggle(v)} label="Notifications on this device" />`}
     <//>
     ${push.on && html`<${Row} label="Test" hint="Sends one notification to this device."><button class="btn sm ghost" onClick=${test}><${Icon} name="bell" size=${15} /> Send a test</button><//>`}
