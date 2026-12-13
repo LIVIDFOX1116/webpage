@@ -8,7 +8,7 @@ import { useStore, setUi, getState, allItems, dayPlan } from "./store.js";
 import { useRoute, navigate } from "./router.js";
 import { Icon, MOD } from "./ui.js";
 import { today } from "./dates.js";
-import { TiviPanel } from "./tivi/panel.js";
+import { TiviPanel, MOOD_LABEL } from "./tivi/panel.js";
 import { useTivi, openProposals, undoLast, stop, tiviState } from "./tivi/tivi.js";
 import { Palette, QuickAdd, Inspector, openTivi } from "./overlays.js";
 import { TodayView } from "./views/today.js";
@@ -37,7 +37,10 @@ export function Shell() {
   useEffect(() => { document.title = `${TITLES[r.name] || "TIMELINE"} · TIMELINE`; }, [r.name]);
   const view = { today: TodayView, upcoming: UpcomingView, calendar: CalendarView, projects: ProjectsView, project: ProjectView, notes: NotesView, activity: ActivityView, settings: SettingsView }[r.name] || TodayView;
   const View = view;
-  return html`<div class="app" data-side=${ui.side ? "open" : "min"} data-rail=${!narrow && ui.rail ? "open" : "closed"}>
+  // The rail is open (true), collapsed to a strip ("min") or hidden (false); remember it.
+  useEffect(() => { try { localStorage.setItem("tl_rail", ui.rail === "min" ? "min" : ui.rail ? "open" : "closed"); } catch {} }, [ui.rail]);
+  const rail = narrow ? "closed" : ui.rail === "min" ? "min" : ui.rail ? "open" : "closed";
+  return html`<div class="app" data-side=${ui.side ? "open" : "min"} data-rail=${rail}>
     <a class="skip" href="#main">Skip to content</a>
     ${!narrow && html`<${Sidebar} r=${r} min=${!ui.side} />`}
     <div class="center">
@@ -46,8 +49,9 @@ export function Shell() {
         <div class="view" key=${r.name}><${View} r=${r} /></div>
       </main>
     </div>
-    ${!narrow && ui.rail && html`<aside class="rail glass"><${TiviPanel} onClose=${() => setUi({ rail: false })} /></aside>`}
-    ${!narrow && !ui.rail && html`<${RailTab} />`}
+    ${rail === "open" && html`<aside class="rail"><${TiviPanel} onClose=${() => setUi({ rail: "min" })} /></aside>`}
+    ${rail === "min" && html`<aside class="rail rail-min" aria-label="TIVI, collapsed"><${TiviStrip} /></aside>`}
+    ${!narrow && rail === "closed" && html`<${RailTab} />`}
     ${narrow && html`<${TabBar} r=${r} />`}
     ${narrow && html`<${Sheet} open=${ui.sheet} />`}
     ${ui.palette && html`<${Palette} />`}
@@ -118,6 +122,20 @@ function TopBar({ r, narrow }) {
   </header>`;
 }
 
+/* TIVI collapsed: a 56px strip that keeps TIVI's state in view (its mark,
+   the status written down the strip, and how many drafts wait). */
+function TiviStrip() {
+  const mood = useTivi((s) => s.mood);
+  const drafts = useTivi((s) => s.turns) && openProposals().length;
+  const label = MOOD_LABEL[mood] || "";
+  return html`<button class=${`tivi-strip m-${mood}`} onClick=${() => setUi({ rail: true })} aria-label=${`Expand TIVI${drafts ? `, ${drafts} drafts to review` : ""}. ${label}`} data-tip="Expand TIVI" data-kbd=${`${MOD} .`}>
+    <${Icon} name="rail" />
+    <span class=${`tivi-mark m-${mood}`} aria-hidden="true"><i></i></span>
+    ${drafts ? html`<span class="strip-count readout" aria-hidden="true">${drafts}</span>` : null}
+    <span class="strip-status" aria-hidden="true">${label.toLowerCase()}</span>
+  </button>`;
+}
+
 function RailTab() {
   const mood = useTivi((s) => s.mood);
   const drafts = useTivi((s) => s.turns) && openProposals().length;
@@ -172,7 +190,7 @@ function useShortcuts() {
       const mod = e.metaKey || e.ctrlKey;
       const ui = getState().ui;
       if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); setUi({ palette: !ui.palette }); return; }
-      if (mod && e.key === ".") { e.preventDefault(); innerWidth < 900 ? setUi({ sheet: !ui.sheet }) : setUi({ rail: !ui.rail }); return; }
+      if (mod && e.key === ".") { e.preventDefault(); innerWidth < 900 ? setUi({ sheet: !ui.sheet }) : setUi({ rail: ui.rail === true ? "min" : true }); return; }
       if (mod && e.key.toLowerCase() === "j") { e.preventDefault(); openTivi(); return; }
       if (mod && e.key === "\\") { e.preventDefault(); setUi({ side: !ui.side }); return; }
       if (e.key === "Escape" && tiviState().busy && !ui.palette && !ui.quickAdd && !ui.inspector) { stop(); return; }

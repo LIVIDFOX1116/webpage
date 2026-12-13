@@ -1,6 +1,7 @@
 /* CALENDAR — month and week. Drag items between days; TIVI's ghosts sit on their dates. */
 import { html } from "../html.js";
-import { useState, useEffect } from "preact/hooks";
+import { useState, useEffect, useRef } from "preact/hooks";
+import { clampLines, useFontsReady } from "../textfit.js";
 
 const NARROW = "(max-width: 699px)";
 function useNarrow() {
@@ -16,6 +17,18 @@ import { useOpen, ghostsOn, ghostFor, GhostChip, GhostRow } from "../tivi/ghosts
 
 export function CalendarView() {
   const s = useStore((st) => ({ work: st.work, projects: st.projects, reminders: st.reminders }));
+  // Chip titles get two lines at the cell's real width, cut with an ellipsis (pretext),
+  // so a long title never paints over the next chip.
+  const fonts = useFontsReady();
+  const grid = useRef(null);
+  const [cellW, setCellW] = useState(0);
+  useEffect(() => {
+    if (!grid.current) return;
+    const ro = new ResizeObserver(([e]) => setCellW(Math.floor(e.contentRect.width / 7)));
+    ro.observe(grid.current);
+    return () => ro.disconnect();
+  });
+  const fitChip = (title) => (fonts && cellW > 60 ? clampLines(title, "400 12px Geist", cellW - 30, 2) : title);
   const open = useOpen();
   const t = today();
   const [mode, setMode] = useState(innerWidth < 700 ? "week" : "month");
@@ -71,7 +84,7 @@ export function CalendarView() {
 
     ${mode === "month" ? html`<div class="month" role="grid" aria-label=${title}>
       <div class="month-dow" role="row">${DOW.map((d) => html`<span role="columnheader">${d}</span>`)}</div>
-      <div class="month-grid">
+      <div class="month-grid" ref=${grid}>
         ${days.map((d) => {
           const list = on(d); const gs = ghostsOn(open, d);
           const dd = parse(d); const out = dd.getMonth() !== a.getMonth();
@@ -82,7 +95,7 @@ export function CalendarView() {
             <span class="cell-n mono">${dd.getDate()}</span>
             <div class="cell-items">
               ${shown.map((i) => html`<div class=${`chip ${i.done ? "done" : ""} ${i.priority === "high" ? "hi" : ""} ${ghostFor(open, i.kind, i.id) ? "has-ghost" : ""}`} draggable="true"
-                  onDragStart=${(e) => { e.stopPropagation(); e.dataTransfer.setData("text/x-item", i.key); }} onClick=${(e) => { e.stopPropagation(); setUi({ inspector: i.key }); }} title=${i.title}>${i.title}</div>`)}
+                  onDragStart=${(e) => { e.stopPropagation(); e.dataTransfer.setData("text/x-item", i.key); }} onClick=${(e) => { e.stopPropagation(); setUi({ inspector: i.key }); }} title=${i.title}>${fitChip(i.title)}</div>`)}
               ${gs.slice(0, 2).map(({ turn, p }) => html`<${GhostChip} key=${p.pid} turn=${turn} p=${p} />`)}
               ${list.length - shown.length + Math.max(0, gs.length - 2) > 0 && html`<span class="more mono">+${list.length - shown.length + Math.max(0, gs.length - 2)}</span>`}
             </div>

@@ -52,7 +52,7 @@ function commands() {
     { id: "tivi-day", label: "Plan my day with TIVI", icon: "sunrise", run: () => { openTivi(); send("Plan my day"); } },
     { id: "tivi-shut", label: "Shut down for the day", icon: "moon", run: () => { openTivi(); send("Shut down: review what I finished today and move what's left to sensible days."); } },
     { id: "theme", label: `Switch to ${document.documentElement.dataset.theme === "dark" ? "light" : "dark"} theme`, icon: document.documentElement.dataset.theme === "dark" ? "today" : "moon", run: () => setLook({ mode: document.documentElement.dataset.theme === "dark" ? "light" : "dark" }) },
-    { id: "rail", label: "Toggle TIVI panel", icon: "rail", kbd: `${MOD} .`, run: () => setUi((u) => ({ rail: !u.rail })) },
+    { id: "rail", label: "Toggle TIVI panel", icon: "rail", kbd: `${MOD} .`, run: () => setUi((u) => ({ rail: u.rail === true ? "min" : true })) },
     { id: "side", label: "Toggle sidebar", icon: "sidebar", kbd: `${MOD} \\`, run: () => setUi((u) => ({ side: !u.side })) },
     { id: "aurora", label: `${L.aurora ? "Turn off" : "Turn on"} the aurora`, icon: "tivi", run: () => setLook({ aurora: !L.aurora }) },
   ];

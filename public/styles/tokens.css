@@ -1,8 +1,9 @@
 /* ════════════════════════════════════════
-   HORIZON TOKENS
-   Three inputs per theme: --base-h (neutral hue), --accent-h, contrast.
-   Everything else is generated in OKLCH. TIVI's hue (192, aurora teal)
-   is reserved for AI content and is never offered as an accent.
+   TOKENS — Lumen (Hallmark), driven by TIMELINE's three inputs.
+   --base-h (neutral hue), --accent-h, contrast still generate every colour in
+   OKLCH; the default values are Lumen's night drop (violet-black ground 290,
+   brass signal 62). Light mode is Lumen's day drop (bone ground). TIVI takes
+   --tivi-h, which follows the accent unless the user picks a TIVI colour.
 ════════════════════════════════════════ */
 @font-face {
   font-family: "Geist";
@@ -16,146 +17,167 @@
   font-weight: 100 900;
   font-display: swap;
 }
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/InstrumentSerif-latin.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/InstrumentSerif-latin-ext.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
 
 @property --fill { syntax: "<number>"; inherits: true; initial-value: 0; }
 
 :root {
-  --base-h: 70;
-  --accent-h: 42;
-  --tivi-h: 192;
-  --nc: 0.010;               /* neutral chroma */
+  --base-h: 290;
+  --accent-h: 62;
+  --tivi-h: var(--accent-h);
+  --nc: 0.030;               /* neutral chroma: Lumen's ground carries a little violet */
 
-  /* Type */
+  /* Type: Instrument Serif heads (lowercase), Geist body, Geist Mono readouts */
+  --display: "Instrument Serif", ui-serif, Georgia, serif;
   --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --t-xs: 0.75rem; --t-sm: 0.8125rem; --t-md: 0.875rem; --t-lg: 1rem;
-  --t-xl: 1.25rem; --t-2xl: 1.75rem; --t-3xl: 2.5rem;
+  /* app scale, ratio 1.2 from a 15px body */
+  --t-xs: 0.75rem; --t-sm: 0.8125rem; --t-md: 0.9375rem; --t-lg: 1.125rem;
+  --t-xl: 1.35rem; --t-2xl: 1.62rem; --t-3xl: 2.25rem; --t-display: 2.75rem;
 
-  /* Radius */
-  --radius: 0.625rem;
-  --r-sm: calc(var(--radius) - 4px);
-  --r-md: calc(var(--radius) - 2px);
-  --r-lg: var(--radius);
-  --r-xl: calc(var(--radius) + 4px);
-  --r-2xl: calc(var(--radius) + 10px);
+  /* Radius: 10px surfaces, pills on controls and tags */
+  --radius: 10px;
+  --r-sm: 4px; --r-md: 8px; --r-lg: var(--radius); --r-xl: var(--radius); --r-2xl: 16px; --r-pill: 999px;
 
-  /* Space */
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px;
+  /* Space: 4px scale */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px; --s12: 48px;
 
   /* Layout */
-  --side-w: 232px; --side-w-min: 64px; --top-h: 52px; --rail-w: 380px; --tab-h: 64px;
+  --side-w: 232px; --side-w-min: 64px; --top-h: 52px; --rail-w: 380px; --rail-w-min: 56px; --tab-h: 64px;
 
-  /* Motion (research §2.4 shared token set) */
-  --dur-0: 0ms; --dur-1: 70ms; --dur-2: 110ms; --dur-3: 150ms; --dur-4: 240ms; --dur-5: 400ms;
+  /* Motion: state only */
+  --dur-0: 0ms; --dur-1: 80ms; --dur-2: 120ms; --dur-3: 160ms; --dur-4: 240ms; --dur-5: 400ms;
   --dur-loop: 2000ms;
   --ease-out: cubic-bezier(0.19, 1, 0.22, 1);
   --ease-enter: cubic-bezier(0, 0, 0.38, 0.9);
   --ease-exit: cubic-bezier(0.2, 0, 1, 0.9);
-  /* light spring, ~10% overshoot, ~400ms */
   --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%, 1.104 25.9%, 1.098 27.6%, 1.071 31.1%, 0.993 38.7%, 0.977 42.3%, 0.973 46%, 0.98 53.5%, 1.001 66.5%, 1.003 73.6%, 1);
   --press-scale: 0.97; --enter-scale: 0.96; --pop-scale: 1.12; --shake-px: 6px; --nudge-px: 3px;
+
+  /* The blueprint grid: 1px lines on a 48px pitch (Lumen texture) */
+  --grid-pitch: 48px;
 }
 
-/* ── Dark (default) ── */
+/* ── Night (dark, default) ── */
 :root, [data-theme="dark"] {
   color-scheme: dark;
-  --n1: oklch(0.152 calc(var(--nc) * .6) var(--base-h));
-  --n2: oklch(0.178 calc(var(--nc) * .7) var(--base-h));
-  --n3: oklch(0.205 var(--nc) var(--base-h));
-  --n4: oklch(0.232 var(--nc) var(--base-h));
-  --n5: oklch(0.262 var(--nc) var(--base-h));
-  --n6: oklch(0.298 var(--nc) var(--base-h));
-  --n7: oklch(0.345 var(--nc) var(--base-h));
-  --n8: oklch(0.420 var(--nc) var(--base-h));
-  --n9: oklch(0.540 var(--nc) var(--base-h));
-  --n10: oklch(0.630 var(--nc) var(--base-h));
-  --n11: oklch(0.790 calc(var(--nc) * .8) var(--base-h));
-  --n12: oklch(0.950 calc(var(--nc) * .4) var(--base-h));
+  --n1: oklch(0.125 var(--nc) var(--base-h));               /* paper */
+  --n2: oklch(0.160 var(--nc) var(--base-h));               /* paper-2 */
+  --n3: oklch(0.200 calc(var(--nc) * 1.05) var(--base-h));  /* paper-3 */
+  --n4: oklch(0.235 calc(var(--nc) * 1.1) var(--base-h));
+  --n5: oklch(0.270 calc(var(--nc) * 1.12) var(--base-h));  /* rule */
+  --n6: oklch(0.310 calc(var(--nc) * 1.2) var(--base-h));
+  --n7: oklch(0.360 calc(var(--nc) * 1.3) var(--base-h));   /* rule-2 */
+  --n8: oklch(0.460 calc(var(--nc) * 1.1) var(--base-h));
+  --n9: oklch(0.640 calc(var(--nc) * .9) var(--base-h));
+  --n10: oklch(0.700 calc(var(--nc) * .85) var(--base-h));  /* muted */
+  --n11: oklch(0.850 calc(var(--nc) * .55) var(--base-h));  /* ink-2 */
+  --n12: oklch(0.960 calc(var(--nc) * .33) var(--base-h));  /* ink */
 
-  --a3: oklch(0.260 0.050 var(--accent-h));
-  --a4: oklch(0.310 0.075 var(--accent-h));
-  --a6: oklch(0.430 0.120 var(--accent-h));
-  --a9: oklch(0.720 0.165 var(--accent-h));
-  --a10: oklch(0.770 0.150 var(--accent-h));
-  --a11: oklch(0.820 0.120 var(--accent-h));
-  --on-accent: oklch(0.180 0.030 var(--accent-h));
+  --a3: oklch(0.250 0.050 var(--accent-h));
+  --a4: oklch(0.300 0.070 var(--accent-h));
+  --a6: oklch(0.450 0.110 var(--accent-h));
+  --a9: oklch(0.800 0.150 var(--accent-h));                 /* brass by default */
+  --a10: oklch(0.840 0.140 var(--accent-h));
+  --a11: oklch(0.860 0.120 var(--accent-h));
+  --on-accent: oklch(0.140 0.028 var(--base-h));            /* accent-ink */
 
-  --tivi: oklch(0.820 0.120 var(--tivi-h));
-  --tivi-strong: oklch(0.880 0.130 var(--tivi-h));
-  --tivi-soft: oklch(0.820 0.120 var(--tivi-h) / 0.10);
-  --tivi-line: oklch(0.820 0.120 var(--tivi-h) / 0.45);
-  --tivi-ink: oklch(0.900 0.080 var(--tivi-h));
+  --tivi: oklch(0.800 0.130 var(--tivi-h));
+  --tivi-strong: oklch(0.860 0.130 var(--tivi-h));
+  --tivi-soft: oklch(0.800 0.130 var(--tivi-h) / 0.09);
+  --tivi-line: oklch(0.800 0.130 var(--tivi-h) / 0.45);
+  --tivi-ink: oklch(0.880 0.090 var(--tivi-h));
+  --on-tivi: oklch(0.140 0.028 var(--base-h));
 
-  --ok: oklch(0.780 0.140 150);
+  --ok: oklch(0.800 0.130 155);                             /* Lumen live */
+  --ok-ink: oklch(0.520 0.130 150);
   --warn: oklch(0.820 0.140 85);
-  --danger: oklch(0.700 0.170 25);
-  --danger-soft: oklch(0.700 0.170 25 / 0.14);
+  --on-warn: oklch(0.200 0.030 80);
+  --danger: oklch(0.720 0.150 27);
+  --on-danger: oklch(0.990 0.006 27);
+  --danger-soft: oklch(0.720 0.150 27 / 0.14);
+  --verb: oklch(0.720 0.150 12);                            /* Lumen's rose verb */
 
-  --line: oklch(1 0 0 / 0.08);
-  --line-strong: oklch(1 0 0 / 0.14);
-  --input-line: oklch(1 0 0 / 0.15);
-  --scrim: oklch(0 0 0 / 0.55);
-  --glass: oklch(0.180 calc(var(--nc) * .7) var(--base-h) / 0.62);
-  --glass-strong: oklch(0.170 calc(var(--nc) * .7) var(--base-h) / 0.82);
-  --shadow-pop: 0 0 0 1px var(--line-strong), 0 16px 48px oklch(0 0 0 / 0.45);
+  --line: oklch(0.270 calc(var(--nc) * 1.12) var(--base-h));       /* hairline rule */
+  --line-strong: oklch(0.360 calc(var(--nc) * 1.3) var(--base-h)); /* control edge */
+  --input-line: oklch(0.480 calc(var(--nc) * 1.1) var(--base-h));
+  --blueprint: oklch(0.960 0.010 var(--base-h) / 0.05);
+  --scrim: oklch(0.050 0.020 var(--base-h) / 0.62);
+  --scrim-soft: oklch(0.050 0.020 var(--base-h) / 0.38);
+  --glass: var(--n2);
+  --glass-strong: var(--n2);
+  --shadow-pop: 0 28px 64px -30px oklch(0.040 0.020 var(--base-h) / 0.8), 0 0 0 1px var(--line-strong);
 }
 
-/* ── Light: warm paper ── */
+/* ── Day (light): bone ground, deep ink ── */
 [data-theme="light"] {
   color-scheme: light;
-  --n1: oklch(0.985 calc(var(--nc) * .5) var(--base-h));
-  --n2: oklch(0.970 calc(var(--nc) * .6) var(--base-h));
-  --n3: oklch(0.950 calc(var(--nc) * .8) var(--base-h));
-  --n4: oklch(0.925 var(--nc) var(--base-h));
-  --n5: oklch(0.900 var(--nc) var(--base-h));
-  --n6: oklch(0.870 var(--nc) var(--base-h));
-  --n7: oklch(0.825 var(--nc) var(--base-h));
-  --n8: oklch(0.750 var(--nc) var(--base-h));
-  --n9: oklch(0.600 var(--nc) var(--base-h));
-  --n10: oklch(0.520 var(--nc) var(--base-h));
-  --n11: oklch(0.420 var(--nc) var(--base-h));
-  --n12: oklch(0.200 var(--nc) var(--base-h));
+  --n1: oklch(0.970 calc(var(--nc) * .27) var(--base-h));
+  --n2: oklch(0.945 calc(var(--nc) * .35) var(--base-h));
+  --n3: oklch(0.920 calc(var(--nc) * .4) var(--base-h));
+  --n4: oklch(0.895 calc(var(--nc) * .45) var(--base-h));
+  --n5: oklch(0.865 calc(var(--nc) * .5) var(--base-h));
+  --n6: oklch(0.830 calc(var(--nc) * .55) var(--base-h));
+  --n7: oklch(0.780 calc(var(--nc) * .6) var(--base-h));
+  --n8: oklch(0.680 calc(var(--nc) * .6) var(--base-h));
+  --n9: oklch(0.520 calc(var(--nc) * .6) var(--base-h));
+  --n10: oklch(0.460 calc(var(--nc) * .65) var(--base-h));
+  --n11: oklch(0.340 calc(var(--nc) * .65) var(--base-h));
+  --n12: oklch(0.180 calc(var(--nc) * .65) var(--base-h));
 
   --a3: oklch(0.950 0.030 var(--accent-h));
-  --a4: oklch(0.920 0.050 var(--accent-h));
-  --a6: oklch(0.830 0.090 var(--accent-h));
-  --a9: oklch(0.640 0.180 var(--accent-h));
-  --a10: oklch(0.590 0.180 var(--accent-h));
-  --a11: oklch(0.500 0.150 var(--accent-h));
-  --on-accent: oklch(0.990 0.010 var(--accent-h));
+  --a4: oklch(0.910 0.050 var(--accent-h));
+  --a6: oklch(0.800 0.090 var(--accent-h));
+  --a9: oklch(0.560 0.160 var(--accent-h));
+  --a10: oklch(0.510 0.160 var(--accent-h));
+  --a11: oklch(0.450 0.140 var(--accent-h));
+  --on-accent: oklch(0.985 0.008 var(--base-h));
 
-  --tivi: oklch(0.560 0.100 var(--tivi-h));
-  --tivi-strong: oklch(0.480 0.100 var(--tivi-h));
-  --tivi-soft: oklch(0.600 0.110 var(--tivi-h) / 0.09);
-  --tivi-line: oklch(0.560 0.100 var(--tivi-h) / 0.50);
-  --tivi-ink: oklch(0.420 0.090 var(--tivi-h));
+  --tivi: oklch(0.540 0.120 var(--tivi-h));
+  --tivi-strong: oklch(0.470 0.120 var(--tivi-h));
+  --tivi-soft: oklch(0.560 0.120 var(--tivi-h) / 0.08);
+  --tivi-line: oklch(0.540 0.120 var(--tivi-h) / 0.50);
+  --tivi-ink: oklch(0.420 0.110 var(--tivi-h));
+  --on-tivi: oklch(0.985 0.008 var(--base-h));
 
   --ok: oklch(0.560 0.140 150);
+  --ok-ink: oklch(0.560 0.140 150);
   --warn: oklch(0.600 0.140 70);
+  --on-warn: oklch(0.200 0.030 80);
   --danger: oklch(0.560 0.190 25);
+  --on-danger: oklch(0.990 0.006 27);
   --danger-soft: oklch(0.560 0.190 25 / 0.10);
+  --verb: oklch(0.560 0.160 18);
 
-  --line: oklch(0 0 0 / 0.08);
-  --line-strong: oklch(0 0 0 / 0.14);
-  --input-line: oklch(0 0 0 / 0.16);
-  --scrim: oklch(0.2 0.01 var(--base-h) / 0.35);
-  --glass: oklch(0.985 calc(var(--nc) * .5) var(--base-h) / 0.66);
-  --glass-strong: oklch(0.985 calc(var(--nc) * .5) var(--base-h) / 0.86);
-  --shadow-pop: 0 0 0 1px var(--line-strong), 0 16px 40px oklch(0.3 0.02 var(--base-h) / 0.18);
+  --line: oklch(0.880 calc(var(--nc) * .5) var(--base-h));
+  --line-strong: oklch(0.800 calc(var(--nc) * .6) var(--base-h));
+  --input-line: oklch(0.600 calc(var(--nc) * .6) var(--base-h));
+  --blueprint: oklch(0.180 0.020 var(--base-h) / 0.05);
+  --scrim: oklch(0.200 0.010 var(--base-h) / 0.35);
+  --scrim-soft: oklch(0.200 0.010 var(--base-h) / 0.22);
+  --glass: var(--n2);
+  --glass-strong: var(--n1);
+  --shadow-pop: 0 24px 56px -28px oklch(0.300 0.020 var(--base-h) / 0.35), 0 0 0 1px var(--line-strong);
 }
 
 /* ── Increase contrast: brighter text, solid outlines ── */
-[data-contrast="high"] { --line: var(--n8); --line-strong: var(--n9); --input-line: var(--n9); }
-[data-theme="dark"][data-contrast="high"] { --n10: oklch(0.74 var(--nc) var(--base-h)); --n11: oklch(0.88 var(--nc) var(--base-h)); --n12: oklch(0.99 0 0); }
-[data-theme="light"][data-contrast="high"] { --n10: oklch(0.40 var(--nc) var(--base-h)); --n11: oklch(0.30 var(--nc) var(--base-h)); --n12: oklch(0.10 0 0); }
+[data-contrast="high"] { --line: var(--n8); --line-strong: var(--n9); --input-line: var(--n9); --blueprint: transparent; }
+[data-theme="dark"][data-contrast="high"] { --n9: oklch(0.74 var(--nc) var(--base-h)); --n10: oklch(0.80 var(--nc) var(--base-h)); --n11: oklch(0.90 var(--nc) var(--base-h)); --n12: oklch(0.99 0.006 var(--base-h)); }
+[data-theme="light"][data-contrast="high"] { --n9: oklch(0.40 var(--nc) var(--base-h)); --n10: oklch(0.34 var(--nc) var(--base-h)); --n11: oklch(0.26 var(--nc) var(--base-h)); --n12: oklch(0.10 0.010 var(--base-h)); }
 
-/* ── Reduce transparency: glass becomes solid ── */
-[data-solid="1"] { --glass: var(--n2); --glass-strong: var(--n2); }
-
-/* Wide-gamut displays get slightly richer accent and TIVI colours. */
-@media (color-gamut: p3) {
-  [data-theme="dark"] { --a9: oklch(0.730 0.190 var(--accent-h)); --tivi: oklch(0.830 0.145 var(--tivi-h)); }
-}
+/* ── Reduce transparency (Lumen already has no glass; this keeps the setting meaningful) ── */
+[data-solid="1"] { --blueprint: transparent; --tivi-soft: var(--n2); }
 
 /* Reduced motion: durations stay (opacity/colour aren't motion), transforms go. */
 @media (prefers-reduced-motion: reduce) {

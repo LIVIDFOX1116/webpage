@@ -1,7 +1,7 @@
 /* TODAY — Today / This Evening, beside the day's schedule with a "now" line.
    Plan my day and Shut down are rituals TIVI drives. */
 import { html } from "../html.js";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { useStore, allItems, dayPlan, setDayPlan, setUi, addWork } from "../store.js";
 import { today, longDay, greeting, toMin, hhmm, DOW, parse, parseQuick, addDays } from "../dates.js";
 import { ItemRow, SectionHead, Empty, Num } from "../components.js";
@@ -9,6 +9,7 @@ import { Icon } from "../ui.js";
 import { useOpen, ghostsOn, ghostFor, undatedNew, GhostRow, useLeaving } from "../tivi/ghosts.js";
 import { send } from "../tivi/tivi.js";
 import { openTivi } from "../overlays.js";
+import { clampLines, useFontsReady } from "../textfit.js";
 
 export function TodayView() {
   const s = useStore((st) => ({ work: st.work, projects: st.projects, prefs: st.prefs, user: st.user, rules: st.rules, reminders: st.reminders }));
@@ -34,8 +35,8 @@ export function TodayView() {
   return html`<div class="today">
     <header class="page-head">
       <div>
-        <p class="eyebrow mono">${longDay(t)}</p>
-        <h1>${greeting()}, ${name}</h1>
+        <h1>${greeting()}, <span class="keep-case">${name}</span></h1>
+        <p class="readout today-date">${longDay(t).toLowerCase()}</p>
         <p class="lede">${total === 0 ? "Nothing due. A clear day." : html`<b class="mono"><${Num} value=${dueToday.length} /></b> for today${overdue.length ? html`, <b class="mono late"><${Num} value=${overdue.length} /></b> overdue` : ""}${evening.length ? html`, <b class="mono">${evening.length}</b> this evening` : ""}.`}</p>
       </div>
       <div class="rituals">
@@ -93,26 +94,47 @@ function InlineAdd() {
 }
 
 /* The day's schedule: 07–24h, class blocks, reminders, past hours greyed, a now line. */
+const GAP_MIN = 45; // free stretches shorter than this aren't worth naming
 function DaySchedule({ rules, reminders, open }) {
   const [now, setNow] = useState(new Date());
   useEffect(() => { const id = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(id); }, []);
+  const fonts = useFontsReady();
+  const body = useRef(null);
+  const [bw, setBw] = useState(0);
+  useEffect(() => {
+    if (!body.current) return;
+    const ro = new ResizeObserver(([e]) => setBw(Math.round(e.contentRect.width)));
+    ro.observe(body.current);
+    return () => ro.disconnect();
+  }, []);
   const t = today();
   const dow = DOW[now.getDay()];
   const START = 7 * 60, END = 24 * 60, span = END - START;
   const pct = (m) => `${((Math.max(START, Math.min(END, m)) - START) / span) * 100}%`;
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const blocks = ((rules && rules.classBlocks && rules.classBlocks[dow]) || []).map((b) => { const [a, z] = b.split("-"); return { a: toMin(a), z: toMin(z), label: "Class" }; });
+  const blocks = ((rules && rules.classBlocks && rules.classBlocks[dow]) || []).map((b) => { const [a, z] = b.split("-"); return { a: toMin(a), z: toMin(z) }; }).sort((x, y) => x.a - y.a);
+  // Free stretches between classes (and after the last, until 20:00) still ahead today.
+  const gaps = [];
+  if (blocks.length) {
+    let from = Math.max(nowMin, blocks[0].z);
+    for (const b of blocks.slice(1)) { if (b.a - from >= GAP_MIN) gaps.push({ a: from, z: b.a }); from = Math.max(from, b.z); }
+    if (20 * 60 - from >= GAP_MIN) gaps.push({ a: from, z: 20 * 60 });
+  }
   const rem = reminders.filter((r) => { const d = new Date(r.at); return d.toDateString() === now.toDateString(); }).map((r) => ({ m: new Date(r.at).getHours() * 60 + new Date(r.at).getMinutes(), text: r.text, fired: r.fired, id: r.id }));
   const ghostRem = open.filter(({ p }) => p.type === "create_reminder" && p.ghost?.date === t);
   const hours = []; for (let h = 7; h <= 23; h++) hours.push(h);
+  // A node's title gets exactly the room it has: the well minus the time readout (pretext).
+  const fit = (text) => (fonts && bw ? clampLines(text, "400 12px Geist", bw - 72, 1) : text);
+  const freeTxt = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} m` : ""} free` : `${m} m free`);
   return html`<section class="sched" aria-label="Today's schedule">
-    <div class="sched-head"><h2>Schedule</h2><span class="mono sched-now">${hhmm(now.getTime())}</span></div>
-    <div class="sched-body">
+    <div class="sched-head"><h2>the day</h2><span class="readout sched-now">${hhmm(now.getTime())}</span></div>
+    <div class="sched-body blueprint" ref=${body}>
       <div class="sched-past" style=${`height:${pct(nowMin)}`} aria-hidden="true"></div>
-      ${hours.map((h) => html`<div class="sched-hour" style=${`top:${pct(h * 60)}`}><span class="mono">${String(h).padStart(2, "0")}</span></div>`)}
-      ${blocks.map((b) => html`<div class=${`sched-block ${b.z < nowMin ? "past" : ""}`} style=${`top:${pct(b.a)};height:calc(${pct(b.z)} - ${pct(b.a)})`}><span>${b.label}</span><span class="mono">${fmtMin(b.a)}–${fmtMin(b.z)}</span></div>`)}
-      ${rem.map((r) => html`<div class=${`sched-rem ${r.fired ? "past" : ""}`} style=${`top:${pct(r.m)}`}><${Icon} name="bell" size=${12} /><span class="mono">${fmtMin(r.m)}</span><span class="sr-t">${r.text}</span></div>`)}
-      ${ghostRem.map(({ turn, p }) => { const m = toMin(p.ghost.label || "09:00"); return html`<div class="sched-rem ghost-rem" data-pid=${p.pid} style=${`top:${pct(m)}`}><${Icon} name="bell" size=${12} /><span class="mono">${p.ghost.label}</span><span class="sr-t">${p.ghost.title.replace(/^⏰\s*/, "")}</span></div>`; })}
+      ${hours.map((h) => html`<div class="sched-hour" style=${`top:${pct(h * 60)}`}><span class="readout">${String(h).padStart(2, "0")}</span></div>`)}
+      ${blocks.map((b) => html`<div class=${`sched-block ${b.z < nowMin ? "past" : ""}`} style=${`top:${pct(b.a)};height:calc(${pct(b.z)} - ${pct(b.a)})`}><span>class</span><span class="readout">${fmtMin(b.a)}–${fmtMin(b.z)}</span></div>`)}
+      ${gaps.map((g) => html`<div class="sched-gap" style=${`top:${pct(g.a)};height:calc(${pct(g.z)} - ${pct(g.a)})`}><span class="readout">${freeTxt(g.z - g.a)}</span></div>`)}
+      ${rem.map((r) => html`<div class=${`sched-rem ${r.fired ? "past" : ""}`} style=${`top:${pct(r.m)}`} title=${r.text}><i aria-hidden="true"></i><span class="readout">${fmtMin(r.m)}</span><span class="sr-t">${fit(r.text)}</span></div>`)}
+      ${ghostRem.map(({ turn, p }) => { const m = toMin(p.ghost.label || "09:00"); const title = p.ghost.title.replace(/^⏰\s*/, ""); return html`<div class="sched-rem ghost-rem" data-pid=${p.pid} style=${`top:${pct(m)}`} title=${title}><i aria-hidden="true"></i><span class="readout">${p.ghost.label}</span><span class="sr-t">${fit(title)}</span></div>`; })}
       ${nowMin >= START && nowMin <= END && html`<div class="now-line" style=${`top:${pct(nowMin)}`} aria-label=${`Now, ${hhmm(now.getTime())}`}><i></i></div>`}
     </div>
     ${!rules?.classBlocks && html`<p class="hint">Add your class times in <code>tivi/rules.local.json</code> to see them here.</p>`}

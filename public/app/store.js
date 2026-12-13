@@ -12,7 +12,7 @@ let state = {
   ready: false, user: null, prefs: {},
   work: [], projects: [], notes: [], reminders: [], memory: [],
   rules: null, ai: null,
-  ui: { inspector: null, palette: false, rail: true, side: true, sheet: false, quickAdd: null },
+  ui: { inspector: null, palette: false, rail: (() => { try { const v = localStorage.getItem("tl_rail"); return v === "min" ? "min" : v === "closed" ? false : true; } catch { return true; } })(), side: true, sheet: false, quickAdd: null },
 };
 const subs = new Set();
 export const getState = () => state;

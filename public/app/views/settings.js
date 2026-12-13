@@ -2,7 +2,7 @@
 import { html } from "../html.js";
 import { useEffect, useState } from "preact/hooks";
 import { useStore, setState, savePrefs, saveDisplayName, addReminder, deleteReminder, loadAll, getState } from "../store.js";
-import { look, setLook, BASES, ACCENTS } from "../theme.js";
+import { look, setLook, BASES, ACCENTS, TIVIS } from "../theme.js";
 import { navigate } from "../router.js";
 import { get, post, put, patch, del, setToken, getToken } from "../api.js";
 import { Icon, toast, confirmDialog } from "../ui.js";
@@ -38,20 +38,23 @@ function Appearance() {
   const set = (p) => setLook(p);
   return html`<section class="set-card">
     <h2>Appearance</h2>
-    <p class="set-intro">Three inputs make the whole palette. TIVI keeps its own aurora colour, so its drafts never look like your own items.</p>
+    <p class="set-intro">Three inputs make the whole palette. TIVI follows your accent unless you give it a colour of its own; its drafts are always dashed, so they never look like your own items.</p>
     <${Row} label="Theme">
       <div class="seg">${[["system", "System"], ["dark", "Dark"], ["light", "Light"]].map(([k, l]) => html`<button class=${L.mode === k ? "on" : ""} aria-pressed=${L.mode === k} onClick=${() => set({ mode: k })}>${l}</button>`)}</div>
     <//>
     <${Row} label="Base" hint="The tint of every neutral surface.">
-      <div class="swatches">${BASES.map((b) => html`<button class=${`swatch base ${L.baseH === b.h ? "on" : ""}`} style=${`--h:${b.h}`} aria-pressed=${L.baseH === b.h} onClick=${() => set({ baseH: b.h })}><i></i><span>${b.name}</span></button>`)}</div>
+      <div class="swatches">${BASES.map((b) => html`<button class=${`swatch base ${L.baseH === b.h ? "on" : ""}`} style=${`--h:${b.h}`} aria-pressed=${L.baseH === b.h} onClick=${() => set({ baseH: b.h })}><i></i><span>${b.name.toLowerCase()}</span></button>`)}</div>
     <//>
     <${Row} label="Accent" hint="Buttons, focus, selection.">
-      <div class="swatches">${ACCENTS.map((a) => html`<button class=${`swatch acc ${L.accentH === a.h ? "on" : ""}`} style=${`--h:${a.h}`} aria-pressed=${L.accentH === a.h} onClick=${() => set({ accentH: a.h })}><i></i><span>${a.name}</span></button>`)}</div>
+      <div class="swatches">${ACCENTS.map((a) => html`<button class=${`swatch acc ${L.accentH === a.h ? "on" : ""}`} style=${`--h:${a.h}`} aria-pressed=${L.accentH === a.h} onClick=${() => set({ accentH: a.h })}><i></i><span>${a.name.toLowerCase()}</span></button>`)}</div>
+    <//>
+    <${Row} label="TIVI colour" hint="Match accent keeps TIVI in your palette.">
+      <div class="swatches">${TIVIS.map((t) => { const on = (L.tiviH ?? "accent") === t.h; const h = t.h === "accent" ? L.accentH : t.h; return html`<button class=${`swatch acc tivi-sw ${on ? "on" : ""}`} style=${`--h:${h}`} aria-pressed=${on} onClick=${() => set({ tiviH: t.h })}><i></i><span>${t.name.toLowerCase()}</span></button>`; })}</div>
     <//>
     <${Row} label="Contrast" hint="High uses brighter text and solid outlines.">
       <div class="seg">${[["standard", "Standard"], ["high", "High"]].map(([k, l]) => html`<button class=${L.contrast === k ? "on" : ""} aria-pressed=${L.contrast === k} onClick=${() => set({ contrast: k })}>${l}</button>`)}</div>
     <//>
-    <${Row} label="Aurora" hint="TIVI's living background. It follows what TIVI is doing.">
+    <${Row} label="Aurora" hint="A moving light behind TIVI that follows what it is doing. Off by default.">
       <${Toggle} on=${L.aurora} onChange=${(v) => set({ aurora: v })} label="Aurora" />
     <//>
     <${Row} label="Motion" hint="Off keeps fades but removes movement. Your system's reduce-motion setting is always respected.">

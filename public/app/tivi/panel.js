@@ -9,6 +9,7 @@ import { stepGhost } from "./ghosts.js";
 import { Icon, md, MOD, confirmDialog, shake, announce } from "../ui.js";
 import { useStore, setUi } from "../store.js";
 import { navigate } from "../router.js";
+import { useFontsReady, shrinkWidth, textHeight, fontOf } from "../textfit.js";
 
 const SUGGEST = [
   { t: "Plan my day", hint: "Today and This Evening, with focus blocks" },
@@ -16,7 +17,25 @@ const SUGGEST = [
   { t: "Plan my week", hint: "Spread the load across the days" },
   { t: "Break down my biggest project", hint: "Phases and tasks with dates" },
 ];
-const MOOD_LABEL = { idle: "Ready", listening: "Listening", thinking: "Thinking", proposing: "Proposing", awaiting: "Waiting for your review", applied: "Applied", error: "Something went wrong" };
+/* Your message, shrink-wrapped to its widest line (pretext). CSS can only make a
+   wrapped bubble as wide as its container; this sizes it to the text it holds. */
+function YouBubble({ t }) {
+  const ref = useRef(null);
+  const fonts = useFontsReady();
+  const [w, setW] = useState(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !fonts || t.files?.length) return;
+    const parent = el.parentElement;
+    const fit = () => setW(shrinkWidth(t.message, fontOf(el), parent.clientWidth * 0.88 - 26));
+    const ro = new ResizeObserver(fit);
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [fonts, t.message]);
+  return html`<div class="you" ref=${ref} style=${w ? `width:${w}px` : undefined}>${t.message}${t.files?.length ? html`<div class="you-files">${t.files.map((f) => html`<span class="file-chip">${f.preview ? html`<img src=${f.preview} alt="" />` : html`<${Icon} name="doc" size=${14} />`}${f.name}</span>`)}</div>` : null}</div>`;
+}
+
+export const MOOD_LABEL = { idle: "Ready", listening: "Listening", thinking: "Thinking", proposing: "Proposing", awaiting: "Waiting for your review", applied: "Applied", error: "Something went wrong" };
 
 export function TiviPanel({ asSheet, onClose }) {
   const turns = useTivi((s) => s.turns);
@@ -32,11 +51,11 @@ export function TiviPanel({ asSheet, onClose }) {
     ${asSheet && html`<div class="sheet-grab" aria-hidden="true"></div>`}
     <header class="tivi-head">
       <span class=${`tivi-mark m-${mood}`} aria-hidden="true"><i></i></span>
-      <span class="tivi-name">TIVI</span>
+      <span class="tivi-name">tivi</span>
       <span class="tivi-mood">${MOOD_LABEL[mood] || ""}</span>
       <span class="grow"></span>
       ${turns.length > 0 && html`<button class="icon-btn" aria-label="New conversation" onClick=${async () => { if (!openProposals().length || await confirmDialog({ title: "Start a new conversation?", body: "Proposals you haven't reviewed will be dropped.", ok: "Start over" })) clearConversation(); }}><${Icon} name="edit" /></button>`}
-      <button class="icon-btn" aria-label=${asSheet ? "Close TIVI" : "Hide TIVI"} data-kbd=${asSheet ? undefined : `${MOD} .`} onClick=${onClose}><${Icon} name=${asSheet ? "down" : "rail"} /></button>
+      <button class="icon-btn" aria-label=${asSheet ? "Close TIVI" : "Collapse TIVI"} data-kbd=${asSheet ? undefined : `${MOD} .`} onClick=${onClose}><${Icon} name=${asSheet ? "down" : "rail"} /></button>
     </header>
     <div class="tivi-scroll" ref=${scroller} onScroll=${onScroll}>
       ${!linked && html`<div class="tivi-setup">
@@ -57,7 +76,7 @@ export function TiviPanel({ asSheet, onClose }) {
 function Turn({ t }) {
   const applied = t.proposals.some((p) => p.state === "applied");
   return html`<article class="turn" aria-busy=${t.live ? "true" : "false"}>
-    <div class="you">${t.message}${t.files?.length ? html`<div class="you-files">${t.files.map((f) => html`<span class="file-chip">${f.preview ? html`<img src=${f.preview} alt="" />` : html`<${Icon} name="doc" size=${14} />`}${f.name}</span>`)}</div>` : null}</div>
+    <${YouBubble} t=${t} />
     <div class="answer">
       <${Status} t=${t} />
       ${t.thinking && html`<details class="thinking"><summary>${t.live && !t.say ? "Thinking" : "How I thought about it"}</summary><div class="thinking-body">${t.thinking}</div></details>`}
@@ -150,7 +169,21 @@ function Composer() {
   const files = useTivi((s) => s.files);
   const busy = useTivi((s) => s.busy);
   const ta = useRef(), fileIn = useRef();
-  useEffect(() => { const el = ta.current; if (!el) return; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 160) + "px"; }, [draft]);
+  // The composer grows with its text. pretext measures the height from the
+  // text itself (pre-wrap keeps line breaks), so typing never forces a reflow.
+  const fonts = useFontsReady();
+  const [taW, setTaW] = useState(0);
+  useEffect(() => {
+    const el = ta.current; if (!el) return;
+    const ro = new ResizeObserver(([e]) => setTaW(Math.round(e.contentRect.width)));
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    const el = ta.current; if (!el || !fonts || !taW) return;
+    const lh = parseFloat(getComputedStyle(el).lineHeight) || 21;
+    const h = textHeight(draft.endsWith("\n") ? `${draft} ` : draft, fontOf(el), taW, lh, { pre: true });
+    if (h != null) el.style.height = `${Math.min(Math.max(h, lh), 160) + 18}px`;
+  }, [draft, fonts, taW]);
   useEffect(() => { const f = () => ta.current && ta.current.focus(); window.addEventListener("tivi:focus", f); return () => window.removeEventListener("tivi:focus", f); }, []);
   const onKey = (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }

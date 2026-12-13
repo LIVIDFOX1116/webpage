@@ -1,0 +1,12 @@
+{
+  "scanned": "2026-12-13",
+  "findings": {
+    "fonts": "Geist + Geist Mono variable, self-hosted (public/fonts, public/index.html preload; tokens.css --font/--mono)",
+    "palette": "OKLCH ramps generated from --base-h, --accent-h, contrast (public/styles/tokens.css :root); TIVI identity hue 192 reserved (--tivi)",
+    "motion": "native CSS tokens --dur-0..5, --ease-*, linear() spring (tokens.css); WebGL2 aurora (public/gfx/aurora.js); no motion library",
+    "spacing": "ad hoc px, mostly 4/2-based, 151 values off the 4px scale",
+    "framework": "Preact 11 + htm, no build step, import map (public/index.html); Express server SPA fallback"
+  },
+  "preserve": ["TIVI identity teal (--tivi, hue 192) as the one brand colour", "every route, view, handler and class hook the JS reads", "self-hosted fonts (offline over hotspot)"],
+  "introduce": ["theme system and tokens (scaffold --scope app)", "type scale 1.125-1.2", "app-screen gates", "states per region"]
+}
