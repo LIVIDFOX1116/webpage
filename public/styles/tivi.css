@@ -278,3 +278,6 @@ h2, h3, .sec-head h2, .edit-t.sm, .edit-t.sm input, .tivi-name, .pcard-t, .empty
 .page-head h1, .proj-head .edit-t:not(.sm) { padding-bottom: 4px; }
 .edit-t:not(.sm) input { line-height: 1.35; padding-bottom: 4px !important; }
 @media (max-width: 640px) { .page-head h1, .edit-t:not(.sm) { font-size: 2.125rem; } }
+
+/* A message written offline, waiting to be sent */
+.status.ph-queued .status-dot { background: var(--warn); }

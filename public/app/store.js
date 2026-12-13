@@ -7,6 +7,7 @@ import { useEffect, useState, useRef } from "preact/hooks";
 import { api, get, post, put, patch, del } from "./api.js";
 import { today } from "./dates.js";
 import { toast } from "./ui.js";
+import { saveSnapshot, loadSnapshot, flush, netState } from "./offline.js";
 
 let state = {
   ready: false, user: null, prefs: {},
@@ -43,8 +44,15 @@ function shallowEq(a, b) {
 }
 
 /* ─── Loading ─── */
+/** true, false (signed out), or "offline" (no server; the saved copy is used). */
 export async function loadSession() {
   const me = await get("/api/me");
+  if (me.status === 0) {
+    const snap = loadSnapshot();
+    if (!snap) return false;
+    setState({ user: snap.user, prefs: snap.prefs || {} });
+    return "offline";
+  }
   if (!me.ok) return false;
   setState({ user: me.data.user, prefs: me.data.user.prefs || {} });
   return true;
@@ -53,6 +61,10 @@ export async function loadAll() {
   const [p, w, n, r, rules, ai] = await Promise.all([
     get("/api/projects"), get("/api/work-items"), get("/api/notes"), get("/api/reminders"), get("/api/tivi/rules"), get("/api/ai/config"),
   ]);
+  if ([p, w, n, r].some((x) => x.status === 0)) {
+    const snap = loadSnapshot();
+    if (snap) return setState({ projects: snap.projects || [], work: snap.work || [], notes: snap.notes || [], reminders: snap.reminders || [], rules: snap.rules || null, ai: snap.ai || null, ready: true });
+  }
   setState({
     projects: p.data.projects || [], work: w.data.workItems || [], notes: n.data.notes || [],
     reminders: r.data.reminders || [], rules: rules.ok ? rules.data : null, ai: ai.ok ? ai.data : null, ready: true,
@@ -61,6 +73,7 @@ export async function loadAll() {
 /** Data only (after TIVI applies or undoes something). */
 export async function reloadData() {
   const [p, w, n, r] = await Promise.all([get("/api/projects"), get("/api/work-items"), get("/api/notes"), get("/api/reminders")]);
+  if ([p, w, n, r].some((x) => x.status === 0)) return;
   setState({ projects: p.data.projects || state.projects, work: w.data.workItems || state.work, notes: n.data.notes || state.notes, reminders: r.data.reminders || state.reminders });
 }
 
@@ -83,11 +96,19 @@ async function guarded(apply, revert, req, failMsg = "Couldn't save that change.
 }
 
 /* ─── Work items ─── */
-export async function addWork({ title, deadline = null, priority = "med", notes = "" }) {
-  const r = await post("/api/work-items", { title, deadline, priority, notes });
-  if (!r.ok) { toast(r.data.error || "Couldn't add that.", { tone: "danger" }); return null; }
-  setState((s) => ({ work: [r.data.workItem, ...s.work] }));
-  return r.data.workItem;
+/* Creates get their id on this device, so a create made offline (and any
+   edits after it) can wait in the outbox and still line up later. */
+async function create(listKey, local, path, respKey) {
+  setState((s) => ({ [listKey]: listKey === "reminders" ? [...s[listKey], local] : [local, ...s[listKey]] }));
+  const r = await post(path, local);
+  if (!r.ok) { setState((s) => ({ [listKey]: s[listKey].filter((x) => x.id !== local.id) })); toast(r.data.error || "Couldn't save that.", { tone: "danger" }); return null; }
+  if (r.queued) return local;
+  const saved = r.data[respKey];
+  setState((s) => ({ [listKey]: s[listKey].map((x) => (x.id === local.id ? saved : x)) }));
+  return saved;
+}
+export function addWork({ title, deadline = null, priority = "med", notes = "" }) {
+  return create("work", { id: uid(), type: "work", title, notes, deadline, priority, done: false, completedAt: null, createdAt: Date.now() }, "/api/work-items", "workItem");
 }
 export function updateWork(id, p) {
   const before = state.work.find((w) => w.id === id);
@@ -100,11 +121,8 @@ export function updateWork(id, p) {
 }
 
 /* ─── Projects, phases, tasks ─── */
-export async function addProject({ name, description = "", deadline = null }) {
-  const r = await post("/api/projects", { name, description, deadline });
-  if (!r.ok) { toast(r.data.error || "Couldn't create the project.", { tone: "danger" }); return null; }
-  setState((s) => ({ projects: [r.data.project, ...s.projects] }));
-  return r.data.project;
+export function addProject({ name, description = "", deadline = null }) {
+  return create("projects", { id: uid(), type: "project", name, description, deadline, pinned: false, phases: [], references: [], createdAt: Date.now() }, "/api/projects", "project");
 }
 export function updateProject(id, p) {
   const before = state.projects.find((x) => x.id === id);
@@ -242,11 +260,8 @@ export function deleteProject(id) {
 }
 
 /* ─── Notes ─── */
-export async function addNote(text) {
-  const r = await post("/api/notes", { text });
-  if (!r.ok) { toast(r.data.error || "Couldn't save the note.", { tone: "danger" }); return null; }
-  setState((s) => ({ notes: [r.data.note, ...s.notes] }));
-  return r.data.note;
+export function addNote(text) {
+  return create("notes", { id: uid(), text, at: Date.now() }, "/api/notes", "note");
 }
 export function deleteNote(id) {
   const index = state.notes.findIndex((n) => n.id === id);
@@ -260,11 +275,8 @@ export function deleteNote(id) {
 }
 
 /* ─── Reminders ─── */
-export async function addReminder(text, at) {
-  const r = await post("/api/reminders", { text, at });
-  if (!r.ok) { toast(r.data.error || "Couldn't set the reminder.", { tone: "danger" }); return null; }
-  setState((s) => ({ reminders: [...s.reminders, r.data.reminder] }));
-  return r.data.reminder;
+export function addReminder(text, at) {
+  return create("reminders", { id: uid(), text, at, fired: false, createdAt: Date.now() }, "/api/reminders", "reminder");
 }
 export async function deleteReminder(id) {
   setState((s) => ({ reminders: s.reminders.filter((x) => x.id !== id) }));
@@ -296,3 +308,24 @@ export function setDayPlan(fn) {
   const next = fn(structuredClone(dayPlan()));
   return savePrefs({ dayPlan: next });
 }
+
+/* ─── Offline: keep a copy of the data; send queued changes when the server answers ─── */
+let snapTimer;
+subscribe((s) => { clearTimeout(snapTimer); snapTimer = setTimeout(() => saveSnapshot(s), 800); });
+export async function syncNow({ refresh = false } = {}) {
+  const wasOffline = !netState().online;
+  const ok = await flush(api, {
+    onRefused: (n) => toast(`${n} offline ${n === 1 ? "change was" : "changes were"} refused by the server.`, { tone: "warn" }),
+    onDone: (n) => toast(`Synced ${n} offline ${n === 1 ? "change" : "changes"}.`, { tone: "ok", ms: 3000 }),
+  });
+  if (!ok || !state.ready) return ok;
+  // Back from offline, changes just went up, or the app came back to the front:
+  // take the server's copy, which has what you added on your other devices.
+  if (wasOffline || ok === "sent") { const me = await get("/api/me"); if (me.ok) await loadAll(); }
+  else if (refresh) await reloadData();
+  return ok;
+}
+// Try again when the device reconnects, when the app comes back to the front, and every 20 s while offline.
+addEventListener("online", () => syncNow());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow({ refresh: true }); });
+setInterval(() => { const n = netState(); if (!n.online || n.pending) syncNow(); }, 20000);

@@ -4,7 +4,8 @@ import { useEffect, useState } from "preact/hooks";
 import { useStore, setState, savePrefs, saveDisplayName, addReminder, deleteReminder, loadAll, getState } from "../store.js";
 import { look, setLook, BASES, ACCENTS, TIVIS } from "../theme.js";
 import { navigate } from "../router.js";
-import { get, post, put, patch, del, setToken, getToken } from "../api.js";
+import { api, get, post, put, patch, del, setToken, getToken } from "../api.js";
+import { pushSupported, pushSubscription, enablePush, disablePush, clearSnapshot } from "../offline.js";
 import { Icon, toast, confirmDialog } from "../ui.js";
 import { relDay, ds, hhmm } from "../dates.js";
 
@@ -128,14 +129,42 @@ function Tivi() {
 
 function Reminders() {
   const reminders = useStore((s) => s.reminders);
+  const notify = useStore((s) => ({ reminders: true, digest: "08:00", ...((s.prefs || {}).notify || {}) }));
   const [text, setText] = useState(""); const [at, setAt] = useState("");
-  const [perm, setPerm] = useState(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
+  const [push, setPush] = useState({ on: false, busy: false, supported: pushSupported() });
+  useEffect(() => { pushSubscription().then((sub) => setPush((p) => ({ ...p, on: !!sub }))).catch(() => {}); }, []);
   const upcoming = reminders.filter((r) => !r.fired).sort((a, b) => a.at - b.at);
+  const setNotify = (p) => savePrefs({ notify: { ...notify, ...p } });
+  const toggle = async (on) => {
+    setPush((p) => ({ ...p, busy: true }));
+    try {
+      if (on) { await enablePush(api); toast("Notifications are on for this device.", { tone: "ok" }); }
+      else await disablePush(api);
+      setPush((p) => ({ ...p, on, busy: false }));
+      window.dispatchEvent(new Event("tl:push"));
+    } catch (e) { setPush((p) => ({ ...p, busy: false })); toast(e.message, { tone: "warn", ms: 7000 }); }
+  };
+  const test = async () => {
+    const sub = await pushSubscription();
+    const r = await post("/api/push/test", { endpoint: sub && sub.endpoint });
+    toast(r.ok ? "Sent. It should appear in a few seconds." : r.data.error || "Couldn't send it.", { tone: r.ok ? "ok" : "warn" });
+  };
+  const digestTimes = ["06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "10:00"];
   return html`<section class="set-card">
     <h2>Reminders</h2>
-    <p class="set-intro">TIMELINE fires reminders while a tab is open. For alerts with it closed, an iOS Shortcut can pull them into Apple Reminders.</p>
-    <${Row} label="Notifications" hint=${perm === "granted" ? "Allowed in this browser." : perm === "denied" ? "Blocked. Change it in your browser's site settings." : perm === "unsupported" ? "This browser can't show notifications here (needs HTTPS)." : "Show a system notification when a reminder fires."}>
-      ${perm === "default" && html`<button class="btn sm" onClick=${async () => setPerm(await Notification.requestPermission())}>Allow</button>`}
+    <p class="set-intro">TIMELINE can notify this device even when the app is closed: each reminder at its time, and a short summary of your day each morning. Turn it on separately on each phone and laptop.</p>
+    <${Row} label="Notifications on this device" hint=${!push.supported ? "Not available here. It needs the https address; on iPhone, add TIMELINE to your Home Screen first and open it from there." : push.on ? "On. Works with TIMELINE closed, while your PC is running the server." : "Off."}>
+      ${push.supported && html`<${Toggle} on=${push.on} onChange=${(v) => !push.busy && toggle(v)} label="Notifications on this device" />`}
+    <//>
+    ${push.on && html`<${Row} label="Test" hint="Sends one notification to this device."><button class="btn sm ghost" onClick=${test}><${Icon} name="bell" size=${15} /> Send a test</button><//>`}
+    <${Row} label="Reminder alerts" hint="A notification when each reminder is due.">
+      <${Toggle} on=${notify.reminders} onChange=${(v) => setNotify({ reminders: v })} label="Reminder alerts" />
+    <//>
+    <${Row} label="Morning summary" hint="What's due today and what's overdue, once a day.">
+      <select value=${notify.digest || ""} onChange=${(e) => setNotify({ digest: e.target.value || null })} aria-label="Morning summary time">
+        <option value="">Off</option>
+        ${digestTimes.map((t) => html`<option value=${t}>${t}</option>`)}
+      </select>
     <//>
     <form class="rem-add" onSubmit=${async (e) => { e.preventDefault(); if (!text.trim() || !at) return; if (await addReminder(text.trim(), new Date(at).getTime())) { setText(""); setAt(""); toast("Reminder set", { tone: "ok", ms: 2500 }); } }}>
       <input value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Remind me to…" aria-label="Reminder text" required />
@@ -189,6 +218,6 @@ function Account() {
       <form class="key-row" onSubmit=${async (e) => { e.preventDefault(); if (name.trim() && (await saveDisplayName(name.trim()))) toast("Saved", { tone: "ok", ms: 2000 }); }}><input value=${name} onInput=${(e) => setName(e.target.value)} aria-label="Display name" /><button class="btn sm" disabled=${!name.trim() || name.trim() === user?.displayName}>Save</button></form>
     <//>
     <${Row} label="Email"><span class="mono muted">${user?.email}</span><//>
-    <${Row} label="Sign out" hint="On this device."><button class="btn sm ghost" onClick=${async () => { await post("/api/auth/logout"); setToken(null); location.href = "/login"; }}><${Icon} name="logout" size=${15} /> Sign out</button><//>
+    <${Row} label="Sign out" hint="On this device."><button class="btn sm ghost" onClick=${async () => { try { await disablePush(api); } catch {} await post("/api/auth/logout"); setToken(null); clearSnapshot(); localStorage.removeItem("tl_tivi_outbox"); location.href = "/login"; }}><${Icon} name="logout" size=${15} /> Sign out</button><//>
   </section>`;
 }

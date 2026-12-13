@@ -12,7 +12,8 @@ import { toast } from "./ui.js";
 import { today, addDays } from "./dates.js";
 import { Shell } from "./shell.js";
 import { AuthView } from "./views/auth.js";
-import { settleMood } from "./tivi/tivi.js";
+import { settleMood, sendQueued } from "./tivi/tivi.js";
+import { registerSW, pushSubscription, onNet } from "./offline.js";
 
 applyLook();
 startRouter();
@@ -21,12 +22,15 @@ function App() {
   const r = useRoute();
   const [phase, setPhase] = useState("boot"); // boot | auth | ready
   const boot = async () => {
-    if (!getToken() || !(await loadSession())) { setPhase("auth"); if (r.name !== "login" && r.name !== "signup") navigate("/login", { replace: true }); return; }
+    const session = getToken() ? await loadSession() : false;
+    if (!session) { setPhase("auth"); if (r.name !== "login" && r.name !== "signup") navigate("/login", { replace: true }); return; }
     applyLook();
     await loadAll();
     setPhase("ready");
     settleMood();
     if (r.name === "login" || r.name === "signup") navigate("/today", { replace: true });
+    if (session === "offline") toast("You're offline. Showing your saved timeline; changes will sync later.", { tone: "info", ms: 5000 });
+    else sendQueued();
   };
   useEffect(() => { boot(); }, []);
   useEffect(() => {
@@ -41,6 +45,15 @@ function App() {
   return html`<${Shell} />`;
 }
 render(html`<${App} />`, document.getElementById("app"));
+registerSW();
+// TIVI messages written offline go out as soon as the server answers.
+onNet((n) => { if (n.online && getState().ready) sendQueued(); });
+
+/* With push on this device, the service worker shows the system notification;
+   the open tab only adds its toast. */
+let pushOn = false;
+const checkPush = async () => { try { pushOn = !!(await pushSubscription()); } catch { pushOn = false; } };
+checkPush(); addEventListener("tl:push", checkPush);
 
 /* ─── Reminders fire while a tab is open ─── */
 const fired = new Set();
@@ -52,7 +65,7 @@ setInterval(() => {
     if (r.fired || fired.has(r.id) || r.at > now || now - r.at > 6 * 3600 * 1000) continue;
     fired.add(r.id);
     toast(`Reminder: ${r.text}`, { tone: "info", ms: 15000 });
-    try { if (Notification.permission === "granted") new Notification("TIMELINE", { body: r.text, icon: "/icons/icon-192.png" }); } catch { /* not available */ }
+    try { if (!pushOn && Notification.permission === "granted") new Notification("TIMELINE", { body: r.text, icon: "/icons/icon-192.png" }); } catch { /* not available */ }
     markReminderFired(r.id);
   }
 }, 20000);

@@ -265,3 +265,9 @@ dialog.confirm p { color: var(--n10); font-size: var(--t-sm); }
 
 /* A button beside a field matches its height (40px rows of field + action). */
 .ref-add .btn, .mem-add .btn, .key-row .btn, .rem-add .btn, .capture-row .btn { height: 40px; padding: 0 16px; font-size: var(--t-md); }
+
+/* Connection chip (offline / waiting to sync) — a compact control, so a capsule */
+.net-chip { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: var(--r-pill); font-size: var(--t-xs); color: var(--n11); border: 1px solid var(--line-strong); background: var(--n1); white-space: nowrap; }
+.net-chip:hover { background: var(--n2); color: var(--n12); }
+.net-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+.net-dot.off { background: var(--warn); }

@@ -7,10 +7,47 @@ import { useEffect, useState, useRef } from "preact/hooks";
 import { getToken, post } from "../api.js";
 import { reloadData } from "../store.js";
 import { toast, announce } from "../ui.js";
+import { markOffline, markOnline } from "../offline.js";
+
+/* ─── Offline: a message to TIVI is kept and sent when the server answers ─── */
+const OUTBOX = "tl_tivi_outbox";
+const readQ = () => { try { return JSON.parse(localStorage.getItem(OUTBOX) || "[]"); } catch { return []; } };
+const writeQ = (q) => localStorage.setItem(OUTBOX, JSON.stringify(q));
+const QUEUED_SAY = "I've saved this. I'll work on it as soon as I can reach TIMELINE, and the changes will wait here for you to keep.";
+function queueTurn(id, message, hadFiles) {
+  writeQ([...readQ().filter((x) => x.id !== id), { id, message, at: Date.now() }]);
+  patchTurn(id, () => ({
+    queued: true, live: false, sayDone: true, error: null, say: QUEUED_SAY + (hadFiles ? " Attachments can't be saved offline, so add them again then." : ""),
+    status: { text: "Waiting for a connection", phase: "queued" },
+  }));
+}
+let sendingQueued = false;
+/** Send TIVI messages written offline, oldest first. */
+export async function sendQueued() {
+  if (sendingQueued || t.busy) return;
+  sendingQueued = true;
+  try {
+    for (const q of readQ()) {
+      writeQ(readQ().filter((x) => x.id !== q.id));
+      set((s) => ({ turns: s.turns.filter((x) => x.id !== q.id) }));
+      const ok = await send(q.message);
+      if (ok === "queued") break; // still offline: it went back in the queue
+    }
+  } finally { sendingQueued = false; }
+}
+/* Restore the placeholders of waiting messages after a reload. */
+function restoreQueued(turns) {
+  const have = new Set(turns.map((x) => x.id));
+  const extra = readQ().filter((q) => !have.has(q.id)).map((q) => ({
+    id: q.id, turnId: null, message: q.message, files: [], status: { text: "Waiting for a connection", phase: "queued" }, thinking: "", plan: [], say: QUEUED_SAY, sayDone: true,
+    proposals: [], dropped: [], memory: null, error: null, live: false, aborted: false, queued: true, at: q.at,
+  }));
+  return [...turns, ...extra];
+}
 
 const STORE_KEY = "tl_tivi_turns";
 let t = {
-  turns: restore(), busy: null, mood: "idle", files: [], draft: "",
+  turns: restoreQueued(restore()), busy: null, mood: "idle", files: [], draft: "",
 };
 const subs = new Set();
 export const tiviState = () => t;
@@ -119,10 +156,11 @@ export async function send(text) {
     proposals: [], dropped: [], memory: null, error: null, live: true, aborted: false, at: Date.now(),
   };
   set((s) => ({ turns: [...s.turns, turn], busy: id, draft: "", files: [] }));
+  if (navigator.onLine === false) { queueTurn(id, message, files.length > 0); set({ busy: null }); markOffline(); return "queued"; }
   setMood("thinking");
   announce("TIVI is working on it.");
 
-  let finished = null, errorMsg = null;
+  let finished = null, errorMsg = null, unreachable = false;
   controllers.set(id, ctrl);
   try {
     const res = await fetch("/api/tivi/stream", {
@@ -152,9 +190,13 @@ export async function send(text) {
     }
   } catch (e) {
     if (e.name === "AbortError") patchTurn(id, () => ({ aborted: true }));
+    // fetch itself failed before any reply: no connection, or the server is off
+    else if (e instanceof TypeError && !getTurn(id)?.turnId) unreachable = true;
     else errorMsg = e.message || "TIVI couldn't reply.";
   }
   controllers.delete(id);
+  if (unreachable) { queueTurn(id, message, files.length > 0); set({ busy: null }); markOffline(); settleMood(); return "queued"; }
+  markOnline();
   const cur = getTurn(id);
   patchTurn(id, (x) => ({
     live: false, sayDone: true, error: errorMsg,

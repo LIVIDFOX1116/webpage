@@ -4,7 +4,8 @@
 ════════════════════════════════════════ */
 import { html } from "./html.js";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { useStore, setUi, getState, allItems, dayPlan } from "./store.js";
+import { useStore, setUi, getState, allItems, dayPlan, syncNow } from "./store.js";
+import { netState, onNet } from "./offline.js";
 import { useRoute, navigate } from "./router.js";
 import { Icon, MOD } from "./ui.js";
 import { today } from "./dates.js";
@@ -106,6 +107,17 @@ function Sidebar({ r, min }) {
   </nav>`;
 }
 
+/* Shown only when it matters: offline, or changes waiting to sync. */
+function NetChip() {
+  const [n, setN] = useState(netState());
+  useEffect(() => onNet(setN), []);
+  if (n.online && !n.pending && !n.syncing) return null;
+  const text = n.syncing ? "Syncing…" : !n.online ? (n.pending ? `Offline · ${n.pending} waiting` : "Offline") : `${n.pending} waiting to sync`;
+  return html`<button class="net-chip" onClick=${() => syncNow()} title="Changes made offline are kept on this device and sent when TIMELINE can reach the server. Select to try now." aria-live="polite">
+    <span class=${`net-dot ${n.online ? "" : "off"}`} aria-hidden="true"></span>${text}
+  </button>`;
+}
+
 function TopBar({ r, narrow }) {
   const projectName = useStore((s) => (r.name === "project" ? s.projects.find((p) => p.id === r.id)?.name : null));
   return html`<header class="top">
@@ -114,6 +126,7 @@ function TopBar({ r, narrow }) {
       ${r.name === "project" ? html`<a href="/projects" class="crumb-up">Projects</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-cur">${projectName || "Project"}</span>` : html`<span class="crumb-cur">${TITLES[r.name]}</span>`}
     </div>
     <span class="grow"></span>
+    <${NetChip} />
     <button class="search-btn" onClick=${() => setUi({ palette: true })} aria-label="Search and commands">
       <${Icon} name="search" size=${16} />${!narrow && html`<span>Search or command</span><kbd>${MOD} K</kbd>`}
     </button>

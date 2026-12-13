@@ -25,6 +25,8 @@ import { buildTiviPromptParts, loadTiviIdentity, loadTiviRules } from "./tivi.js
 import { registerTiviRoutes } from "./tivi-routes.js";
 import { encryptSecret, decryptSecret, keyHint } from "./secrets.js";
 import { validateAttachments, addPdfText } from "./attachments.js";
+import { vapidKeys, validSubscription, sendPush } from "./push.js";
+import { startNotifier, notifyPrefs } from "./notify.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
@@ -187,6 +189,14 @@ app.patch("/api/me", requireAuth, async (req, res) => {
   res.json({ user: userPublic(updated) });
 });
 
+/* Things made offline arrive with the id the device gave them, so edits
+   queued after the create still point at the right item. Anything else
+   (or an id already in use) gets a fresh server id. */
+function clientId(body, list) {
+  const id = body && body.id;
+  return typeof id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(id) && !(list || []).some((x) => x.id === id) ? id : newId();
+}
+
 /* ─── PROJECTS (type:"project", multi-phase) ─── */
 app.get("/api/projects", requireAuth, async (req, res) => {
   const db = await readDb();
@@ -198,7 +208,7 @@ app.post("/api/projects", requireAuth, async (req, res) => {
   if (!name || !name.trim()) return res.status(400).json({ error: "Project name is required." });
   const project = await withDb(async (db) => {
     const p = {
-      id: newId(), type: "project", name: name.trim(), description: description || "",
+      id: clientId(req.body, db.projects[req.user.id]), type: "project", name: name.trim(), description: description || "",
       deadline: deadline || null, pinned: false, phases: [], references: [],
       createdAt: Date.now(),
     };
@@ -263,7 +273,7 @@ app.post("/api/work-items", requireAuth, async (req, res) => {
   if (!title || !title.trim()) return res.status(400).json({ error: "Title is required." });
   const item = await withDb(async (db) => {
     const w = {
-      id: newId(), type: "work", title: title.trim(), notes: notes || "",
+      id: clientId(req.body, (db.workItems || {})[req.user.id]), type: "work", title: title.trim(), notes: notes || "",
       deadline: deadline || null, priority: priority || "med",
       done: false, completedAt: null, createdAt: Date.now(),
     };
@@ -322,7 +332,7 @@ app.post("/api/notes", requireAuth, async (req, res) => {
   const { text } = req.body || {};
   if (!text || !text.trim()) return res.status(400).json({ error: "Note text is required." });
   const note = await withDb(async (db) => {
-    const n = { id: newId(), text: text.trim(), at: Date.now() };
+    const n = { id: clientId(req.body, db.notes[req.user.id]), text: text.trim(), at: Date.now() };
     db.notes[req.user.id] = db.notes[req.user.id] || [];
     db.notes[req.user.id].unshift(n);
     return n;
@@ -379,7 +389,7 @@ app.post("/api/reminders", requireAuth, async (req, res) => {
   if (!text || !text.trim()) return res.status(400).json({ error: "Reminder text is required." });
   if (!when || Number.isNaN(when)) return res.status(400).json({ error: "Reminder time is invalid." });
   const reminder = await withDb(async (db) => {
-    const r = { id: newId(), text: text.trim(), at: when, fired: false, createdAt: Date.now() };
+    const r = { id: clientId(req.body, (db.reminders || {})[req.user.id]), text: text.trim(), at: when, fired: false, createdAt: Date.now() };
     db.reminders = db.reminders || {};
     db.reminders[req.user.id] = db.reminders[req.user.id] || [];
     db.reminders[req.user.id].push(r);
@@ -393,6 +403,7 @@ app.put("/api/reminders/:id", requireAuth, async (req, res) => {
     if (!r) return false;
     const patch = req.body || {};
     for (const key of ["text", "at", "fired", "synced"]) if (key in patch) r[key] = patch[key];
+    if ("at" in patch) r.pushed = false; // a moved reminder notifies again
     return true;
   });
   if (!ok) return res.status(404).json({ error: "Reminder not found." });
@@ -563,7 +574,54 @@ app.delete("/api/memory", requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
+/* ─── PUSH: notifications with TIMELINE closed ─── */
+app.get("/api/push/key", requireAuth, async (req, res) => {
+  res.json({ key: (await vapidKeys()).publicKey, notify: notifyPrefs(req.user) });
+});
+app.post("/api/push/subscribe", requireAuth, async (req, res) => {
+  const sub = (req.body || {}).subscription;
+  if (!validSubscription(sub)) return res.status(400).json({ error: "That push subscription isn't valid." });
+  const clean = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, device: String((req.body || {}).device || "").slice(0, 60), at: Date.now() };
+  await withDb(async (db) => {
+    db.pushSubs = db.pushSubs || {};
+    db.pushSubs[req.user.id] = [...(db.pushSubs[req.user.id] || []).filter((s) => s.endpoint !== clean.endpoint), clean];
+  });
+  res.json({ ok: true });
+});
+app.post("/api/push/unsubscribe", requireAuth, async (req, res) => {
+  const endpoint = String((req.body || {}).endpoint || "");
+  await withDb(async (db) => {
+    db.pushSubs = db.pushSubs || {};
+    db.pushSubs[req.user.id] = (db.pushSubs[req.user.id] || []).filter((s) => s.endpoint !== endpoint);
+  });
+  res.json({ ok: true });
+});
+app.post("/api/push/test", requireAuth, async (req, res) => {
+  const db = await readDb();
+  const endpoint = String((req.body || {}).endpoint || "");
+  const subs = ((db.pushSubs || {})[req.user.id] || []).filter((s) => !endpoint || s.endpoint === endpoint);
+  if (!subs.length) return res.status(400).json({ error: "This device isn't set up for notifications yet." });
+  const results = await Promise.all(subs.map((s) => sendPush(s, { title: "TIMELINE", body: "Notifications work on this device.", tag: "test", url: "/settings/reminders" })));
+  if (!results.some((r) => r.ok)) return res.status(502).json({ error: `The push service refused it (${results.map((r) => r.status).join(", ")}).` });
+  res.json({ ok: true });
+});
+
 app.get("/api/health", (req, res) => res.json({ ok: true }));
+
+/* Every app file, for the service worker to keep a copy (offline use). */
+app.get("/precache.json", async (req, res) => {
+  const { promises: fsp } = await import("fs");
+  const files = ["/", "/index.html"];
+  const walk = async (dir, rel) => {
+    for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
+      const r = rel + "/" + e.name;
+      if (e.isDirectory()) await walk(path.join(dir, e.name), r);
+      else if (!/.(map|md|txt)$/i.test(e.name) && r !== "/sw.js" && r !== "/index.html") files.push(r);
+    }
+  };
+  await walk(PUBLIC_DIR, "");
+  res.set("Cache-Control", "no-store").json({ files });
+});
 
 /* ─── SINGLE-PAGE APP ───
    The front end routes on the client (/today, /projects/:id, ...), so any
@@ -591,6 +649,7 @@ process.on("unhandledRejection", (err) => {
 });
 
 runMigrations().then(() => {
+  startNotifier({ readDb, withDb });
   app.listen(PORT, () => {
     console.log(`TIMELINE running at http://localhost:${PORT}`);
     // LAN addresses, for opening TIMELINE on a phone on the same Wi-Fi.
