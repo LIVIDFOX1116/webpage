@@ -27,9 +27,14 @@ export function useRoute() {
 }
 const rank = (path) => { const i = ORDER.findIndex((o) => path.startsWith(o)); return i === -1 ? 99 : i * 10 + (path.split("/").length - 2); };
 
+/* Where Settings was opened from, so leaving it returns there. */
+let beforeSettings = current.name === "settings" ? "/today" : current.path;
+export function leaveSettings() { navigate(beforeSettings || "/today"); }
+
 async function commit(next) {
   const prev = current;
   if (prev.path === next.path) return;
+  if (next.name !== "settings" && !["login", "signup"].includes(next.name)) beforeSettings = next.path;
   document.documentElement.dataset.navdir = rank(next.path) >= rank(prev.path) ? "fwd" : "back";
   const update = async () => {
     current = next;

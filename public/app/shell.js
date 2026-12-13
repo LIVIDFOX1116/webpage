@@ -6,7 +6,7 @@ import { html } from "./html.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useStore, setUi, getState, allItems, dayPlan, syncNow } from "./store.js";
 import { netState, onNet } from "./offline.js";
-import { useRoute, navigate } from "./router.js";
+import { useRoute, navigate, leaveSettings } from "./router.js";
 import { Icon, MOD } from "./ui.js";
 import { today } from "./dates.js";
 import { TiviPanel, MOOD_LABEL } from "./tivi/panel.js";
@@ -121,7 +121,9 @@ function NetChip() {
 function TopBar({ r, narrow }) {
   const projectName = useStore((s) => (r.name === "project" ? s.projects.find((p) => p.id === r.id)?.name : null));
   return html`<header class="top">
-    ${narrow ? html`<span class="brand-mark sm" aria-hidden="true"><i></i></span>` : null}
+    ${narrow && (r.name === "settings"
+      ? html`<button class="icon-btn back-btn" aria-label="Back" onClick=${leaveSettings}><${Icon} name="left" /></button>`
+      : html`<span class="brand-mark sm" aria-hidden="true"><i></i></span>`)}
     <div class="crumbs">
       ${r.name === "project" ? html`<a href="/projects" class="crumb-up">Projects</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-cur">${projectName || "Project"}</span>` : html`<span class="crumb-cur">${TITLES[r.name]}</span>`}
     </div>
@@ -131,7 +133,9 @@ function TopBar({ r, narrow }) {
       <${Icon} name="search" size=${16} />${!narrow && html`<span>Search or command</span><kbd>${MOD} K</kbd>`}
     </button>
     <button class="icon-btn add-btn" aria-label="New item" data-kbd="N" onClick=${() => setUi({ quickAdd: { mode: "item" } })}><${Icon} name="plus" /></button>
-    ${narrow && html`<a class="icon-btn" href="/settings" aria-label="Settings"><${Icon} name="settings" /></a>`}
+    ${narrow && (r.name === "settings"
+      ? html`<button class="icon-btn on" aria-label="Close settings" aria-pressed="true" onClick=${leaveSettings}><${Icon} name="settings" /></button>`
+      : html`<a class="icon-btn" href="/settings" aria-label="Settings"><${Icon} name="settings" /></a>`)}
   </header>`;
 }
 
