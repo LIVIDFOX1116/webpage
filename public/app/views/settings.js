@@ -1,0 +1,194 @@
+/* SETTINGS — appearance (three inputs), TIVI, reminders, data, account. */
+import { html } from "../html.js";
+import { useEffect, useState } from "preact/hooks";
+import { useStore, setState, savePrefs, saveDisplayName, addReminder, deleteReminder, loadAll, getState } from "../store.js";
+import { look, setLook, BASES, ACCENTS, TIVIS } from "../theme.js";
+import { navigate } from "../router.js";
+import { get, post, put, patch, del, setToken, getToken } from "../api.js";
+import { Icon, toast, confirmDialog } from "../ui.js";
+import { relDay, ds, hhmm } from "../dates.js";
+
+const SECTIONS = [
+  { id: "appearance", label: "Appearance", icon: "eye" },
+  { id: "tivi", label: "TIVI", icon: "tivi" },
+  { id: "reminders", label: "Reminders", icon: "bell" },
+  { id: "data", label: "Data", icon: "download" },
+  { id: "account", label: "Account", icon: "settings" },
+];
+
+export function SettingsView({ r }) {
+  const sec = SECTIONS.find((s) => s.id === r.sub) ? r.sub : "appearance";
+  const Sec = { appearance: Appearance, tivi: Tivi, reminders: Reminders, data: Data, account: Account }[sec];
+  return html`<div class="settings">
+    <header class="page-head"><div><h1>Settings</h1></div></header>
+    <div class="set-grid">
+      <nav class="set-nav" aria-label="Settings sections">${SECTIONS.map((s) => html`<a href=${`/settings/${s.id}`} class=${s.id === sec ? "on" : ""} aria-current=${s.id === sec ? "page" : undefined}><${Icon} name=${s.icon} size=${16} />${s.label}</a>`)}</nav>
+      <div class="set-body"><${Sec} /></div>
+    </div>
+  </div>`;
+}
+
+function Row({ label, hint, children }) {
+  return html`<div class="set-row"><div class="set-l"><span class="set-label">${label}</span>${hint && html`<span class="set-hint">${hint}</span>`}</div><div class="set-c">${children}</div></div>`;
+}
+
+function Appearance() {
+  const [L, setL] = useState(look());
+  useEffect(() => { const f = (e) => setL(e.detail); addEventListener("tl:look", f); return () => removeEventListener("tl:look", f); }, []);
+  const set = (p) => setLook(p);
+  return html`<section class="set-card">
+    <h2>Appearance</h2>
+    <p class="set-intro">Three inputs make the whole palette. TIVI follows your accent unless you give it a colour of its own; its drafts are always dashed, so they never look like your own items.</p>
+    <${Row} label="Theme">
+      <div class="seg">${[["system", "System"], ["dark", "Dark"], ["light", "Light"]].map(([k, l]) => html`<button class=${L.mode === k ? "on" : ""} aria-pressed=${L.mode === k} onClick=${() => set({ mode: k })}>${l}</button>`)}</div>
+    <//>
+    <${Row} label="Base" hint="The tint of every neutral surface.">
+      <div class="swatches">${BASES.map((b) => html`<button class=${`swatch base ${L.baseH === b.h ? "on" : ""}`} style=${`--h:${b.h}`} aria-pressed=${L.baseH === b.h} onClick=${() => set({ baseH: b.h })}><i></i><span>${b.name}</span></button>`)}</div>
+    <//>
+    <${Row} label="Accent" hint="Buttons, focus, selection.">
+      <div class="swatches">${ACCENTS.map((a) => html`<button class=${`swatch acc ${L.accentH === a.h ? "on" : ""}`} style=${`--h:${a.h}`} aria-pressed=${L.accentH === a.h} onClick=${() => set({ accentH: a.h })}><i></i><span>${a.name}</span></button>`)}</div>
+    <//>
+    <${Row} label="TIVI colour" hint="Match accent keeps TIVI in your palette.">
+      <div class="swatches">${TIVIS.map((t) => { const on = (L.tiviH ?? "accent") === t.h; const h = t.h === "accent" ? L.accentH : t.h; return html`<button class=${`swatch acc tivi-sw ${on ? "on" : ""}`} style=${`--h:${h}`} aria-pressed=${on} onClick=${() => set({ tiviH: t.h })}><i></i><span>${t.name}</span></button>`; })}</div>
+    <//>
+    <${Row} label="Contrast" hint="High uses brighter text and solid outlines.">
+      <div class="seg">${[["standard", "Standard"], ["high", "High"]].map(([k, l]) => html`<button class=${L.contrast === k ? "on" : ""} aria-pressed=${L.contrast === k} onClick=${() => set({ contrast: k })}>${l}</button>`)}</div>
+    <//>
+    <${Row} label="Aurora" hint="A moving light behind TIVI that follows what it is doing. Off by default.">
+      <${Toggle} on=${L.aurora} onChange=${(v) => set({ aurora: v })} label="Aurora" />
+    <//>
+    <${Row} label="Motion" hint="Off keeps fades but removes movement. Your system's reduce-motion setting is always respected.">
+      <div class="seg">${[["auto", "On"], ["off", "Off"]].map(([k, l]) => html`<button class=${L.motion === k ? "on" : ""} aria-pressed=${L.motion === k} onClick=${() => set({ motion: k })}>${l}</button>`)}</div>
+    <//>
+    <${Row} label="Reduce transparency" hint="Solid panels instead of glass.">
+      <${Toggle} on=${L.solid} onChange=${(v) => set({ solid: v })} label="Reduce transparency" />
+    <//>
+  </section>`;
+}
+export function Toggle({ on, onChange, label }) {
+  return html`<button class=${`toggle ${on ? "on" : ""}`} role="switch" aria-checked=${!!on} aria-label=${label} onClick=${() => onChange(!on)}><i></i></button>`;
+}
+
+const PROVIDERS = [
+  { id: "lmstudio", name: "LM Studio", note: "Runs on this machine. No key." },
+  { id: "ollama", name: "Ollama", note: "Runs on this machine. No key." },
+  { id: "anthropic", name: "Claude", note: "Your Anthropic API key." },
+  { id: "openai", name: "OpenAI", note: "Your OpenAI API key." },
+];
+function Tivi() {
+  const ai = useStore((s) => s.ai);
+  const [provider, setProvider] = useState(ai?.provider || "lmstudio");
+  const [model, setModel] = useState(ai?.model || "");
+  const [models, setModels] = useState([]);
+  const [key, setKey] = useState("");
+  const [test, setTest] = useState(null);
+  const [memory, setMemory] = useState(null);
+  const [memIn, setMemIn] = useState("");
+  useEffect(() => { get("/api/memory").then((r) => setMemory(r.ok ? r.data.memory : [])); }, []);
+  useEffect(() => { if (provider === "lmstudio") get("/api/ai/models?provider=lmstudio").then((r) => setModels(r.data.models || [])); else setModels([]); }, [provider]);
+  const refreshAi = async () => { const r = await get("/api/ai/config"); if (r.ok) setState({ ai: r.data }); };
+  const save = async () => {
+    const r = await patch("/api/ai/config", { provider, model });
+    if (!r.ok) return toast(r.data.error || "Couldn't save.", { tone: "danger" });
+    await refreshAi(); toast("TIVI's model saved", { tone: "ok", ms: 2500 });
+  };
+  const link = async () => {
+    const r = await put("/api/ai/key", { provider, apiKey: key });
+    if (!r.ok) return toast(r.data.error || "Couldn't save the key.", { tone: "danger" });
+    setKey(""); await refreshAi(); toast(`Key saved (…${r.data.hint?.slice(-4) || ""})`, { tone: "ok" });
+  };
+  const runTest = async () => { setTest({ busy: true }); const r = await get("/api/ai/test"); setTest(r.data); };
+  const ks = ai?.keys?.[provider];
+  const needsKey = provider === "anthropic" || provider === "openai";
+  return html`<section class="set-card">
+    <h2>TIVI</h2>
+    <p class="set-intro">Pick the model TIVI thinks with. Proposals are always checked by the server and wait for your OK.</p>
+    <${Row} label="Model provider">
+      <div class="prov">${PROVIDERS.map((p) => html`<button class=${`prov-btn ${provider === p.id ? "on" : ""}`} aria-pressed=${provider === p.id} onClick=${() => setProvider(p.id)}><b>${p.name}</b><small>${p.note}</small></button>`)}</div>
+    <//>
+    <${Row} label="Model" hint=${provider === "lmstudio" ? (models.length ? "Loaded in LM Studio right now." : "Start LM Studio's server to list models.") : "Leave empty for the default."}>
+      ${models.length ? html`<select value=${model} onChange=${(e) => setModel(e.target.value)}><option value="">Default</option>${models.map((m) => html`<option value=${m}>${m}</option>`)}</select>`
+        : html`<input value=${model} onInput=${(e) => setModel(e.target.value)} placeholder=${provider === "anthropic" ? "claude-opus-5-5" : provider === "openai" ? "gpt-…" : "model name"} />`}
+    <//>
+    <div class="set-actions"><button class="btn sm accent" onClick=${save}>Save</button><button class="btn sm ghost" onClick=${runTest} disabled=${test?.busy}>${test?.busy ? "Testing…" : "Test connection"}</button>
+      ${test && !test.busy && html`<span class=${test.ok ? "ok-txt" : "danger-txt"}>${test.ok ? "Connected" : test.error || "Couldn't connect"}</span>`}</div>
+    ${needsKey && html`<${Row} label="API key" hint=${ks?.source === "yours" ? `Linked (…${(ks.hint || "").slice(-4)})` : ks?.source === "server" ? "Using the server's key from .env" : "Not linked"}>
+      <div class="key-row"><input type="password" value=${key} onInput=${(e) => setKey(e.target.value)} placeholder="Paste key" autocomplete="off" /><button class="btn sm" disabled=${key.trim().length < 20} onClick=${link}>Save key</button>
+      ${ks?.source === "yours" && html`<button class="btn sm ghost" onClick=${async () => { await del(`/api/ai/key/${provider}`); await refreshAi(); }}>Unlink</button>`}</div>
+    <//>`}
+    <h3 class="set-sub">What TIVI remembers</h3>
+    <p class="set-hint">TIVI saves short facts when you tell it something worth keeping. You can add or remove them.</p>
+    <form class="mem-add" onSubmit=${async (e) => { e.preventDefault(); if (!memIn.trim()) return; const r = await post("/api/memory", { text: memIn.trim() }); if (r.ok) { setMemory([...(memory || []), r.data.memory]); setMemIn(""); } }}>
+      <input value=${memIn} onInput=${(e) => setMemIn(e.target.value)} placeholder="e.g. I study best before noon" aria-label="New memory" required /><button class="btn sm">Add memory</button>
+    </form>
+    <ul class="mem-list">${(memory || []).map((m) => html`<li><${Icon} name="brain" size=${14} /><span>${m.text}</span><button class="icon-btn sm" aria-label="Forget this" onClick=${async () => { await del(`/api/memory/${m.id}`); setMemory(memory.filter((x) => x.id !== m.id)); }}><${Icon} name="x" size=${14} /></button></li>`)}</ul>
+    ${memory?.length > 0 && html`<button class="link-btn danger-txt" onClick=${async () => { if (await confirmDialog({ title: "Forget everything?", ok: "Forget all" })) { await del("/api/memory"); setMemory([]); } }}>Forget everything</button>`}
+  </section>`;
+}
+
+function Reminders() {
+  const reminders = useStore((s) => s.reminders);
+  const [text, setText] = useState(""); const [at, setAt] = useState("");
+  const [perm, setPerm] = useState(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
+  const upcoming = reminders.filter((r) => !r.fired).sort((a, b) => a.at - b.at);
+  return html`<section class="set-card">
+    <h2>Reminders</h2>
+    <p class="set-intro">TIMELINE fires reminders while a tab is open. For alerts with it closed, an iOS Shortcut can pull them into Apple Reminders.</p>
+    <${Row} label="Notifications" hint=${perm === "granted" ? "Allowed in this browser." : perm === "denied" ? "Blocked. Change it in your browser's site settings." : perm === "unsupported" ? "This browser can't show notifications here (needs HTTPS)." : "Show a system notification when a reminder fires."}>
+      ${perm === "default" && html`<button class="btn sm" onClick=${async () => setPerm(await Notification.requestPermission())}>Allow</button>`}
+    <//>
+    <form class="rem-add" onSubmit=${async (e) => { e.preventDefault(); if (!text.trim() || !at) return; if (await addReminder(text.trim(), new Date(at).getTime())) { setText(""); setAt(""); toast("Reminder set", { tone: "ok", ms: 2500 }); } }}>
+      <input value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Remind me to…" aria-label="Reminder text" required />
+      <input type="datetime-local" value=${at} onInput=${(e) => setAt(e.target.value)} aria-label="When" required />
+      <button class="btn sm">Add reminder</button>
+    </form>
+    <ul class="mem-list">${upcoming.map((r) => html`<li><${Icon} name="bell" size=${14} /><span>${r.text}</span><span class="mono muted">${relDay(ds(new Date(r.at)))} ${hhmm(r.at)}</span><button class="icon-btn sm" aria-label="Delete reminder" onClick=${() => deleteReminder(r.id)}><${Icon} name="x" size=${14} /></button></li>`)}</ul>
+    ${upcoming.length === 0 && html`<p class="hint">No reminders waiting.</p>`}
+    <h3 class="set-sub">Phone bridge</h3>
+    <p class="set-hint">An iOS Shortcut can call <code>GET /api/reminders/phone</code> with your sign-in token, add each reminder to Apple Reminders, then post the ids to <code>/api/reminders/phone/ack</code>.</p>
+    <button class="btn sm ghost" onClick=${async () => { try { await navigator.clipboard.writeText(getToken() || ""); toast("Token copied. Keep it private.", { tone: "ok" }); } catch { toast("Couldn't copy.", { tone: "warn" }); } }}><${Icon} name="key" size=${15} /> Copy sign-in token</button>
+  </section>`;
+}
+
+function Data() {
+  const exportAll = () => {
+    const s = getState();
+    const blob = new Blob([JSON.stringify({ app: "TIMELINE", version: 2, exportedAt: new Date().toISOString(), projects: s.projects, workItems: s.work, notes: s.notes }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `timeline-${ds(new Date())}.json`; a.click(); URL.revokeObjectURL(a.href);
+  };
+  const importFile = async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    let data; try { data = JSON.parse(await f.text()); } catch { return toast("That file isn't valid JSON.", { tone: "danger" }); }
+    const projects = Array.isArray(data) ? data : data.projects || [];
+    if (!(await confirmDialog({ title: "Replace everything with this file?", body: `${projects.length} projects, ${(data.workItems || []).length} items and ${(data.notes || []).length} notes. Your current data is replaced.`, ok: "Replace", tone: "danger" }))) return;
+    await put("/api/projects", { projects });
+    if (data.workItems) await put("/api/work-items", { workItems: data.workItems });
+    if (data.notes) await put("/api/notes", { notes: data.notes });
+    await loadAll(); toast("Imported", { tone: "ok" });
+  };
+  const clearAll = async () => {
+    if (!(await confirmDialog({ title: "Delete all your data?", body: "Projects, items and notes are removed for good. Export first if you might want them back.", ok: "Delete everything" }))) return;
+    await Promise.all([put("/api/projects", { projects: [] }), put("/api/work-items", { workItems: [] }), put("/api/notes", { notes: [] })]);
+    await loadAll(); toast("All data cleared", { tone: "info" });
+  };
+  return html`<section class="set-card">
+    <h2>Data</h2>
+    <p class="set-intro">Everything lives in one file on this machine (<code>server/data/db.json</code>).</p>
+    <${Row} label="Export" hint="Projects, items and notes as JSON."><button class="btn sm" onClick=${exportAll}><${Icon} name="download" size=${15} /> Export</button><//>
+    <${Row} label="Import" hint="Replaces your current data."><label class="btn sm ghost"><${Icon} name="upload" size=${15} /> Import…<input type="file" accept="application/json,.json" hidden onChange=${importFile} /></label><//>
+    <${Row} label="Clear all data"><button class="btn sm danger" onClick=${clearAll}>Delete everything</button><//>
+  </section>`;
+}
+
+function Account() {
+  const user = useStore((s) => s.user);
+  const [name, setName] = useState(user?.displayName || "");
+  return html`<section class="set-card">
+    <h2>Account</h2>
+    <${Row} label="Name" hint="TIVI calls you this.">
+      <form class="key-row" onSubmit=${async (e) => { e.preventDefault(); if (name.trim() && (await saveDisplayName(name.trim()))) toast("Saved", { tone: "ok", ms: 2000 }); }}><input value=${name} onInput=${(e) => setName(e.target.value)} aria-label="Display name" /><button class="btn sm" disabled=${!name.trim() || name.trim() === user?.displayName}>Save</button></form>
+    <//>
+    <${Row} label="Email"><span class="mono muted">${user?.email}</span><//>
+    <${Row} label="Sign out" hint="On this device."><button class="btn sm ghost" onClick=${async () => { await post("/api/auth/logout"); setToken(null); location.href = "/login"; }}><${Icon} name="logout" size=${15} /> Sign out</button><//>
+  </section>`;
+}

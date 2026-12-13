@@ -11,7 +11,6 @@
 ════════════════════════════════════════ */
 import express from "express";
 import path from "path";
-import { promises as fs } from "fs";
 import os from "os";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
@@ -21,7 +20,9 @@ import * as ollamaProvider from "./providers/ollama.js";
 import * as anthropicProvider from "./providers/anthropic.js";
 import * as openaiProvider from "./providers/openai.js";
 import * as lmstudioProvider from "./providers/lmstudio.js";
-import { buildTiviPromptParts, loadTiviIdentity, TIVI_DIR } from "./tivi.js";
+import * as mockProvider from "./providers/mock.js";
+import { buildTiviPromptParts, loadTiviIdentity, loadTiviRules } from "./tivi.js";
+import { registerTiviRoutes } from "./tivi-routes.js";
 import { encryptSecret, decryptSecret, keyHint } from "./secrets.js";
 import { validateAttachments, addPdfText } from "./attachments.js";
 
@@ -31,6 +32,8 @@ dotenv.config({ path: path.join(__dirname, "..", ".env") });
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
 const PORT = process.env.PORT || 4100;
 const PROVIDERS = { ollama: ollamaProvider, anthropic: anthropicProvider, openai: openaiProvider, lmstudio: lmstudioProvider };
+// Scripted replies for tests and offline demos; only with TIVI_MOCK=1.
+if (process.env.TIVI_MOCK === "1") PROVIDERS.mock = mockProvider;
 const KEY_PROVIDERS = ["anthropic", "openai"];
 const LOCAL_PROVIDERS = ["ollama", "lmstudio"]; // run on this machine, no key needed
 const ENV_KEYS = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" };
@@ -56,6 +59,7 @@ const app = express();
 // Chat requests can carry attached images/PDFs (base64), so they get a
 // bigger body limit; everything else keeps express's small default.
 app.use("/api/chat", express.json({ limit: "40mb" }));
+app.use("/api/tivi/stream", express.json({ limit: "40mb" }));
 app.use(express.json());
 app.use(express.static(PUBLIC_DIR));
 
@@ -358,12 +362,11 @@ app.get("/api/tivi", requireAuth, async (req, res) => {
    the client to check TIVI's proposed actions. tivi/rules.local.json holds
    the real values and stays out of git; rules.example.json is the fallback. */
 app.get("/api/tivi/rules", requireAuth, async (req, res) => {
-  for (const f of ["rules.local.json", "rules.example.json"]) {
-    try { return res.json(JSON.parse(await fs.readFile(path.join(TIVI_DIR, f), "utf8"))); }
-    catch { /* missing or invalid: try the next file */ }
-  }
-  res.json({ firstClass: {}, classBlocks: {} });
+  res.json(await loadTiviRules());
 });
+
+/* Streaming turns, per-proposal review, checkpoints and undo (server/tivi-routes.js). */
+registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS, providerCreds, validateAttachments, addPdfText });
 
 /* ─── REMINDERS (set by TIVI or the user; the browser fires them) ─── */
 app.get("/api/reminders", requireAuth, async (req, res) => {
@@ -442,7 +445,7 @@ app.get("/api/ai/config", requireAuth, async (req, res) => {
     provider,
     model: prefs.aiModel || "",
     keys,
-    linked: LOCAL_PROVIDERS.includes(provider) ? true : keys[provider]?.source !== "none",
+    linked: process.env.TIVI_MOCK === "1" || LOCAL_PROVIDERS.includes(provider) ? true : keys[provider]?.source !== "none",
     ollamaBaseUrl: process.env.OLLAMA_BASE_URL || "http://localhost:11434",
   });
 });
@@ -561,6 +564,18 @@ app.delete("/api/memory", requireAuth, async (req, res) => {
 });
 
 app.get("/api/health", (req, res) => res.json({ ok: true }));
+
+/* ─── SINGLE-PAGE APP ───
+   The front end routes on the client (/today, /projects/:id, ...), so any
+   GET that isn't the API or a real file gets the shell. Old page URLs
+   redirect to their new routes so bookmarks keep working. */
+app.get("/login.html", (req, res) => res.redirect(301, "/login"));
+app.get("/signup.html", (req, res) => res.redirect(301, "/signup"));
+app.get("/project.html", (req, res) => {
+  const id = typeof req.query.id === "string" ? req.query.id.replace(/[^\w-]/g, "") : "";
+  res.redirect(301, id ? `/projects/${id}` : "/projects");
+});
+app.get(/^\/(?!api\/)[^.]*$/, (req, res) => res.sendFile(path.join(PUBLIC_DIR, "index.html")));
 
 /* Express 4 doesn't catch errors thrown by async route handlers. Log
    them instead of letting one failed request take the server down. */

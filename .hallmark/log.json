@@ -1,0 +1,35 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "lumen",
+  "axes": "dark/roman-serif/warm",
+  "hero": "none (app)",
+  "nav": "kept: sidebar, top bar, TIVI rail (collapsible strip), phone tab bar",
+  "footer": "none (app)",
+  "imagery": "none",
+  "photos": [],
+  "entry": "today",
+  "signature": "the day drawn as a lab-book diagram with TIVI drafts pencilled onto it",
+  "sections": [
+   "today",
+   "upcoming",
+   "calendar",
+   "projects",
+   "notes",
+   "activity",
+   "settings",
+   "auth",
+   "tivi rail"
+  ],
+  "waived": [
+   "47c",
+   "26b",
+   "39b"
+  ],
+  "prompt": "a personal day planner for one student, with an AI agent that drafts changes onto the timeline",
+  "date": "2026-12-13"
+ }
+]

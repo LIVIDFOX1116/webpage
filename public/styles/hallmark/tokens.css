@@ -1,0 +1,18 @@
+/* Hallmark's Lumen token names, pointed at TIMELINE's generated ramps
+   (../tokens.css), so the three inputs still drive every colour. */
+:root, [data-theme] {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px;
+  --text-xs: var(--t-xs); --text-sm: var(--t-sm); --text-md: var(--t-md); --text-lg: var(--t-lg); --text-xl: var(--t-xl); --text-2xl: var(--t-2xl); --text-3xl: var(--t-3xl);
+  --text-display-s: var(--t-2xl); --text-display: var(--t-display);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --color-paper: var(--n1); --color-paper-2: var(--n2); --color-paper-3: var(--n3);
+  --color-ink: var(--n12); --color-ink-2: var(--n11); --color-muted: var(--n10);
+  --color-rule: var(--line); --color-rule-2: var(--line-strong); --rule-blueprint: var(--blueprint);
+  --color-accent: var(--a9); --color-accent-2: var(--verb); --color-accent-ink: var(--on-accent);
+  --color-live: var(--ok); --color-focus: var(--a9);
+  --color-error: var(--danger); --color-success: var(--ok);
+  --font-display: var(--display); --font-body: var(--font); --font-outlier: var(--mono);
+  --radius-card: var(--radius); --radius-pill: var(--r-pill); --rule-hair: 1px;
+  --tracking-display: -0.015em; --display-weight: 400;
+}

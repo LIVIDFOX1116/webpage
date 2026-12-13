@@ -11,30 +11,33 @@ part of this repo's history going forward.
 
 ## What it does
 
-- **Workflow: Work + Projects** — **Work** items are standalone chores/tasks
-  (optional deadline); **Projects** are broken into **phases**, each with its
-  own tasks, for anything bigger than a single task
-- **Progress tracking** — % complete per project (overall and per phase), an
-  activity heatmap, and a full chronological activity log of what was
-  completed and when
-- **Daily focus** — a "My Focus Today" widget that suggests what to work on
-  next based on deadlines, across both Work items and Project tasks
-- **Calendar** — a full month-grid calendar showing which days have things due
-- **Notes** — quick freeform notes, separate from tasks
-- **Built-in AI assistant** — a chat panel (and a quick popup) that can answer
-  questions about your own data and propose changes for you to confirm — see
-  [Built-in AI assistant](#built-in-ai-assistant) below
-- **Export/Import** — back up or restore all your data as JSON from Settings
-- **Installable on your phone** — it's a PWA (manifest + icons), so "Add to
-  Home Screen" gives you an app-like icon and standalone window
-- **Claude integration** — ask Claude (via MCP) to add tasks, mark things
-  done, or summarize your progress, and it updates the same data you see on
-  the site
+- **Today** — Today / This Evening, beside the day's schedule (class blocks,
+  reminders, a "now" line). **Plan my day** and **Shut down** are rituals TIVI runs.
+- **Upcoming** — what's ahead, compressing from days to weeks to months
+- **Calendar** — month and week views; drag items between days
+- **Work + Projects** — **Work** items are standalone tasks; **Projects** have
+  **phases**, each with tasks, plus references (links, repos, videos)
+- **Notes**, **Activity** (a completion heatmap with a table alternative, plus
+  TIVI's audit trail), **⌘K** command menu and natural-language quick add
+  ("essay draft fri !high #Thesis")
+- **TIVI** — the built-in assistant. Its thinking streams live (status line,
+  plan, reply) and every change it suggests appears on your timeline as a
+  draft you **Keep** or **Discard**. Each turn is a checkpoint you can undo.
+  See [TIVI](#tivi--the-agent-that-runs-timeline)
+- **Appearance** — three inputs (base tint, accent, contrast), light/dark,
+  TIVI's living WebGL2 "aurora" background, Motion off, reduce transparency
+- **Export/Import**, phone layout with a bottom tab bar, and **Claude via MCP**
+
+The interface design and its reasoning are in [`docs/REDESIGN.md`](docs/REDESIGN.md).
 
 ## Tech stack
 
-Plain HTML/CSS/JS frontend (`public/`), no framework and no build step, served
-by a small local Node + Express server (`server/`). Data lives in a local JSON
+Front end (`public/`): native ES modules with an import map, Preact 11 + htm
+for components, all self-hosted and pinned under `public/vendor/` — **no build
+step**. Geist fonts are self-hosted too. Styling is plain CSS with OKLCH tokens
+(`public/styles/tokens.css`); routing uses the Navigation API with view
+transitions. The aurora is one raw WebGL2 shader (`public/gfx/aurora.js`).
+It's served by a small local Node + Express server (`server/`). Data lives in a local JSON
 file on your own machine — see [Where the data lives](#where-the-data-lives).
 
 ## Running it locally
@@ -44,10 +47,14 @@ npm install
 npm start
 ```
 
-Then visit `http://localhost:4100` (or `http://localhost:4100/signup.html` the
+Then visit `http://localhost:4100` (or `http://localhost:4100/signup` the
 first time). That's it — no accounts, API keys, or cloud services to set up.
 
 Change the port with `PORT=4200 npm start` if 4100 is taken.
+
+**Tests:** `npm test`. **Try TIVI without a model:** `TIVI_MOCK=1 npm start`
+makes TIVI reply with a scripted plan, so you can see streaming, drafts,
+Keep/Discard and undo with no LLM running.
 
 ## Connecting Claude to it
 
@@ -131,10 +138,19 @@ They're read fresh on every message (`server/tivi.js`), so **edit them any
 time with no restart**. The same files feed the in-app chat *and* the MCP
 server, so TIVI behaves the same in TIMELINE and in Claude.
 
-**What TIVI can propose in-app** (one Confirm for a whole plan, with
-per-item checkboxes): create/update/complete Work items, create projects,
-add phases, add tasks into a named phase, update/reschedule tasks, attach
-references, add notes, and set **reminders**. TIVI can't delete anything.
+**How a TIVI turn works:** the reply streams over server-sent events (AG-UI
+event names). A status line says what TIVI is doing, an optional "How I thought
+about it" shows its reasoning, a plan checklist ticks off, and each proposed
+change **condenses onto your timeline** as a dashed draft the moment it's
+parsed. The server validates every proposal against your real data (by id, not
+by fuzzy title) and assigns a risk tier: deletes and other risky changes say
+"Needs your OK" and are left out of "Keep all safe". Applying is bound to a hash
+of exactly what you saw. Every applied batch is a checkpoint: Undo in the toast,
+⌘Z, or "Restore everything before this turn".
+
+**What TIVI can propose:** create/update/complete/delete Work items, create or
+update projects, add phases, create/update/complete/delete tasks, attach
+references, add notes, set **reminders**, or ask you to choose between options.
 
 **Reminders** are stored in `db.json` and fire as a toast + system
 notification while TIMELINE is open in a browser tab (checked every 30s).
@@ -190,9 +206,10 @@ of just your projects/notes).
 - Login is a real account system (hashed passwords) but isn't a hardened
   security boundary — appropriate for a personal tool on your own machine, not
   for exposing this server to the open internet as-is.
-- The AI assistant proposes changes as a simple text protocol the model
+- The AI assistant proposes changes as a simple line protocol the model
   follows (not each provider's native tool-calling API), so it covers a
   fixed set of actions (see [TIVI](#tivi--the-agent-that-runs-timeline)).
-  Proposed changes referencing a misremembered project/task name may fail to
-  match and need rephrasing.
+  Proposals the server can't match to your data are dropped with a note.
+- Offline use and push notifications need HTTPS (e.g. a Tailscale cert); over
+  plain `http://` on your LAN the browser won't allow a service worker.
 - Reminders only fire while TIMELINE is open in a browser tab.

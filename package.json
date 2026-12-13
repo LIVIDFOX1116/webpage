@@ -5,7 +5,8 @@
   "description": "TIMELINE personal project planner -- local Node server + local JSON database, no cloud backend.",
   "scripts": {
     "start": "node server/index.js",
-    "phone-token": "node scripts/phone-token.mjs"
+    "phone-token": "node scripts/phone-token.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
