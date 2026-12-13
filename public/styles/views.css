@@ -273,7 +273,7 @@
 .proj-acts { display: inline-flex; gap: 4px; }
 .edit-d { field-sizing: content; min-height: 0; }
 /* Phone: the day diagram comes first and shorter, so the signature is in reach. */
-@container view (max-width: 640px) { .today-grid .sched { order: -1; } .sched-body { height: 360px !important; } }
+@container view (max-width: 640px) { .today-grid .sched { order: -1; position: static; } .sched-body { height: 360px !important; } }
 
 /* Phone: 16px body (Apple: readable default sizes); controls grow with the text. */
 @media (max-width: 899px) { :root { --t-md: 1rem; --t-sm: 0.875rem; } }
