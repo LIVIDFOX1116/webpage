@@ -114,7 +114,7 @@
   --verb: oklch(0.720 0.150 12);                            /* Lumen's rose verb */
 
   --line: oklch(0.270 calc(var(--nc) * 1.12) var(--base-h));       /* hairline rule */
-  --line-strong: oklch(0.360 calc(var(--nc) * 1.3) var(--base-h)); /* control edge */
+  --line-strong: oklch(0.480 calc(var(--nc) * 1.1) var(--base-h)); /* control edge: 3:1 on paper (WCAG 1.4.11) */
   --input-line: oklch(0.480 calc(var(--nc) * 1.1) var(--base-h));
   --blueprint: oklch(0.960 0.010 var(--base-h) / 0.05);
   --scrim: oklch(0.050 0.020 var(--base-h) / 0.62);
@@ -157,7 +157,7 @@
 
   --ok: oklch(0.500 0.140 150);
   --ok-ink: oklch(0.500 0.140 150);
-  --warn: oklch(0.600 0.140 70);
+  --warn: oklch(0.520 0.130 70); /* 4.5:1 on the day panel */
   --on-warn: oklch(0.200 0.030 80);
   --danger: oklch(0.560 0.190 25);
   --on-danger: oklch(0.990 0.006 27);
@@ -165,7 +165,7 @@
   --verb: oklch(0.560 0.160 18);
 
   --line: oklch(0.880 calc(var(--nc) * .5) var(--base-h));
-  --line-strong: oklch(0.800 calc(var(--nc) * .6) var(--base-h));
+  --line-strong: oklch(0.600 calc(var(--nc) * .6) var(--base-h)); /* control edge: 3:1 on paper */
   --input-line: oklch(0.600 calc(var(--nc) * .6) var(--base-h));
   --blueprint: oklch(0.180 0.020 var(--base-h) / 0.05);
   --scrim: oklch(0.200 0.010 var(--base-h) / 0.35);
