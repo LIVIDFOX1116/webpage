@@ -29,7 +29,7 @@ img, svg { display: block; }
 ul, ol { padding: 0; list-style: none; }
 /* Heads: lowercase; main heads in Sevillana, small heads in Geist (see the type roles at the end of tivi.css) */
 h1, h2, h3 {
-  font-family: var(--display); font-weight: 400; font-synthesis: none; text-transform: lowercase;
+  font-family: var(--display); font-weight: 400; font-synthesis: none;
   letter-spacing: 0; line-height: 1.1; text-wrap: balance; max-width: none;
   overflow-wrap: break-word; min-width: 0;
 }
@@ -95,7 +95,7 @@ kbd {
   background: var(--n1); color: var(--n11);
 }
 .brand { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 4px; margin-bottom: 8px; }
-.brand-name { font: 400 var(--t-xl)/1 var(--display); letter-spacing: -0.015em; color: var(--n12); text-transform: lowercase; }
+.brand-name { font: 400 var(--t-xl)/1 var(--display); letter-spacing: -0.015em; color: var(--n12); }
 .brand-mark { position: relative; width: 24px; height: 24px; flex: none; border-radius: var(--r-md); border: 1px solid var(--line-strong); background: var(--n2); overflow: hidden; }
 .brand-mark i { position: absolute; left: 4px; right: 4px; height: 1px; background: var(--n11); top: 50%; }
 .brand-mark i::before, .brand-mark i::after { content: ""; position: absolute; width: 1px; height: 8px; top: -4px; background: var(--n11); }
@@ -106,7 +106,7 @@ kbd {
 .side-expand { margin: 0 auto 8px; }
 .side-add {
   display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 12px; margin-bottom: 8px; border-radius: var(--r-lg);
-  color: var(--on-accent); background: var(--a9); border: 1px solid transparent; font-weight: 500; text-transform: lowercase;
+  color: var(--on-accent); background: var(--a9); border: 1px solid transparent; font-weight: 500;
   transition: background-color var(--dur-2), scale var(--dur-1);
 }
 .side-add:hover { background: oklch(from var(--a9) calc(l + 0.04) c h); }
@@ -115,7 +115,7 @@ kbd {
 .app[data-side="min"] .side-add { justify-content: center; padding: 0; }
 .side-nav a {
   display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 12px; border-radius: var(--r-md);
-  color: var(--n10); text-transform: lowercase; transition: background-color var(--dur-2), color var(--dur-2);
+  color: var(--n10); transition: background-color var(--dur-2), color var(--dur-2);
 }
 .side-nav a:hover { background: var(--n2); color: var(--n12); }
 .side-nav a.on { background: var(--n2); color: var(--n12); box-shadow: inset 0 0 0 1px var(--line); }
@@ -123,7 +123,7 @@ kbd {
 .app[data-side="min"] .side-nav a { justify-content: center; padding: 0; }
 .side-count { margin-left: auto; font: 400 var(--t-xs)/1 var(--mono); color: var(--n10); }
 .side-group { margin-top: 16px; }
-.side-label { padding: 0 12px 4px; font-size: var(--t-xs); color: var(--n10); text-transform: lowercase; }
+.side-label { padding: 0 12px 4px; font-size: var(--t-xs); color: var(--n10); }
 .side-nav span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pin-dot { width: 8px; height: 8px; border-radius: 2px; background: var(--a9); flex: none; margin: 0 4px; }
 .side-drafts {
@@ -141,7 +141,7 @@ kbd {
   padding: 0 clamp(12px, 2vw, 20px); border-bottom: 1px solid var(--line);
   padding-top: env(safe-area-inset-top); height: calc(var(--top-h) + env(safe-area-inset-top));
 }
-.crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; text-transform: lowercase; }
+.crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .crumb-up { color: var(--n10); } .crumb-up:hover { color: var(--n12); }
 .crumb-sep { color: var(--n8); }
 .crumb-cur { color: var(--n12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -151,7 +151,7 @@ kbd {
   transition: border-color var(--dur-2), color var(--dur-2);
 }
 .search-btn:hover { color: var(--n12); border-color: var(--n8); }
-.search-btn span { font-size: var(--t-sm); padding-right: 24px; text-transform: lowercase; }
+.search-btn span { font-size: var(--t-sm); padding-right: 24px; }
 
 /* Rail */
 .rail { position: relative; min-width: 0; height: 100dvh; overflow: hidden; border-left: 1px solid var(--line); background: var(--n2); }
@@ -181,7 +181,7 @@ kbd {
   }
   .tabbar a, .tab-tivi {
     position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-    font-size: var(--t-xs); color: var(--n10); min-width: 44px; text-transform: lowercase;
+    font-size: var(--t-xs); color: var(--n10); min-width: 44px;
     transition: color var(--dur-2), scale var(--dur-1);
   }
   .tabbar a:active, .tab-tivi:active { scale: var(--press-scale); }

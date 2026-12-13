@@ -23,7 +23,7 @@ export function ProjectsView() {
     <div class="pgrid">
       ${sorted.map((p) => html`<${ProjectCard} key=${p.id} p=${p} />`)}
       ${ghosts.map(({ turn, p }) => html`<div key=${p.pid} class=${`pcard ghost-card ${p.isNew ? "condense" : ""}`} data-pid=${p.pid}>
-        <span class="g-tag">new project</span>
+        <span class="g-tag">New project</span>
         <h3 class="pcard-t">${p.ghostCard?.title || p.fields?.name}</h3>
         ${p.ghostCard?.notes && html`<p class="pcard-d">${p.ghostCard.notes}</p>`}
         <div class="pcard-foot">${p.ghostCard?.deadline && html`<span class="mono">${relDay(p.ghostCard.deadline)}</span>`}<span class="grow"></span><${GhostActions} turn=${turn} p=${p} /></div>
@@ -90,8 +90,8 @@ export function ProjectView({ r }) {
 
     <div class=${`phases ${layout}`}>
       ${(p.phases || []).map((ph, idx) => html`<${Phase} key=${ph.id} p=${p} ph=${ph} idx=${idx} items=${items} open=${open} ghosts=${phaseGhosts(ph, idx)} />`)}
-      ${orphanGhosts.length > 0 && html`<section class="phase ghost-phase"><header class="phase-h"><span class="g-tag">new phase</span></header>${orphanGhosts.map(({ turn, p: g }) => html`<${GhostRow} key=${g.pid} turn=${turn} p=${g} />`)}</section>`}
-      ${phaseAdds.map(({ turn, p: g }) => html`<section key=${g.pid} class=${`phase ghost-phase ${g.isNew ? "condense" : ""}`} data-pid=${g.pid}><header class="phase-h"><span class="g-tag">new phase</span><h3>${g.fields?.title}</h3><span class="grow"></span><${GhostActions} turn=${turn} p=${g} compact /></header></section>`)}
+      ${orphanGhosts.length > 0 && html`<section class="phase ghost-phase"><header class="phase-h"><span class="g-tag">New phase</span></header>${orphanGhosts.map(({ turn, p: g }) => html`<${GhostRow} key=${g.pid} turn=${turn} p=${g} />`)}</section>`}
+      ${phaseAdds.map(({ turn, p: g }) => html`<section key=${g.pid} class=${`phase ghost-phase ${g.isNew ? "condense" : ""}`} data-pid=${g.pid}><header class="phase-h"><span class="g-tag">New phase</span><h3>${g.fields?.title}</h3><span class="grow"></span><${GhostActions} turn=${turn} p=${g} compact /></header></section>`)}
       <${AddPhase} p=${p} />
     </div>
 

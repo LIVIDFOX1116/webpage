@@ -36,7 +36,7 @@ function App() {
   }, []);
   useEffect(() => { if (phase === "ready" && (r.name === "login" || r.name === "signup")) navigate("/today", { replace: true }); }, [r.name, phase]);
 
-  if (phase === "boot") return html`<div class="boot" aria-busy="true"><span class="boot-mark">TIMELINE</span></div>`;
+  if (phase === "boot") return html`<div class="boot" aria-busy="true"><span class="boot-mark">Timeline</span></div>`;
   if (phase === "auth" || r.name === "login" || r.name === "signup") return html`<${AuthView} mode=${r.name === "signup" ? "signup" : "login"} onDone=${() => { setPhase("boot"); boot(); }} />`;
   return html`<${Shell} />`;
 }

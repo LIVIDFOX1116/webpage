@@ -47,7 +47,7 @@ export function ActivityView() {
         </div>`}
     </section>
     <section class="log-sec">
-      <div class="sec-head"><h2>history of <span class="keep-case">TIVI</span></h2><span class="hint">Everything TIVI proposed and what you decided.</span></div>
+      <div class="sec-head"><h2>TIVI history</h2><span class="hint">Everything TIVI proposed and what you decided.</span></div>
       ${log === null ? html`<div class="skel-lines" aria-hidden="true"><i></i><i></i><i></i></div>` : log.length === 0 ? html`<p class="hint">Nothing yet.</p>` : html`<ul class="log">
         ${log.slice(0, 40).map((e) => html`<li class=${`log-${e.event}`}><span class="mono muted">${relDay(ds(new Date(e.at)))} ${hhmm(e.at)}</span><span class="log-ev">${EV[e.event] || e.event}</span><span class="log-t">${e.label || (e.proposed ? `${e.proposed.length} proposed` : "") || e.error || ""}</span></li>`)}
       </ul>`}

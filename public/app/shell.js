@@ -79,7 +79,7 @@ function Sidebar({ r, min }) {
   return html`<nav class="side" aria-label="Main">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"><i></i></span>
-      ${!min && html`<span class="brand-name">TIMELINE</span>`}
+      ${!min && html`<span class="brand-name">Timeline</span>`}
       <span class="grow"></span>
       ${!min && html`<button class="icon-btn" aria-label="Collapse sidebar" data-kbd=${`${MOD} \\`} onClick=${() => setUi({ side: false })}><${Icon} name="sidebar" /></button>`}
     </div>
@@ -132,7 +132,7 @@ function TiviStrip() {
     <${Icon} name="rail" />
     <span class=${`tivi-mark m-${mood}`} aria-hidden="true"><i></i></span>
     ${drafts ? html`<span class="strip-count readout" aria-hidden="true">${drafts}</span>` : null}
-    <span class="strip-status" aria-hidden="true">${label.toLowerCase()}</span>
+    <span class="strip-status" aria-hidden="true">${label}</span>
   </button>`;
 }
 

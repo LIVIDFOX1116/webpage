@@ -79,7 +79,7 @@ function Turn({ t }) {
     <${YouBubble} t=${t} />
     <div class="answer">
       <${Status} t=${t} />
-      ${t.thinking && html`<details class="thinking"><summary>${t.live && !t.say ? "thinking" : "how I thought about it"}</summary><div class="thinking-body">${t.thinking}</div></details>`}
+      ${t.thinking && html`<details class="thinking"><summary>${t.live && !t.say ? "Thinking" : "How I thought about it"}</summary><div class="thinking-body">${t.thinking}</div></details>`}
       ${t.plan.length > 0 && html`<ol class="plan" aria-label="Plan">${t.plan.map((s) => html`<li class=${s.status}><span class="plan-ic" aria-hidden="true"></span><span>${s.text}</span><span class="sr-only">${s.status === "completed" ? "(done)" : s.status === "inProgress" ? "(in progress)" : s.status === "canceled" ? "(stopped)" : ""}</span></li>`)}</ol>`}
       ${t.say && (t.sayDone || !t.live
         ? html`<div class="say md" dangerouslySetInnerHTML=${{ __html: md(t.say.trim()) }}></div>`

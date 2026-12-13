@@ -37,7 +37,7 @@ export function TodayView() {
     <header class="page-head">
       <div>
         <h1>${greeting()}, <span class="keep-case">${name}</span></h1>
-        <p class="readout today-date">${longDay(t).toLowerCase()}</p>
+        <p class="readout today-date">${longDay(t)}</p>
         <p class="lede">${total === 0 ? "Nothing due. A clear day." : html`<b class="mono"><${Num} value=${dueToday.length} /></b> for today${overdue.length ? html`, <b class="mono late"><${Num} value=${overdue.length} /></b> overdue` : ""}${evening.length ? html`, <b class="mono">${evening.length}</b> this evening` : ""}.`}</p>
       </div>
       <div class="rituals">
@@ -64,7 +64,7 @@ export function TodayView() {
           ${dueToday.length === 0 && todayGhosts.length === 0 && html`<${Empty} icon="today" title="Nothing for today yet">Add something above, or ask TIVI to plan your day.<//>`}
         </div>
         <div class="sec evening">
-          <${SectionHead} title="This Evening" count=${evening.length}><${Icon} name="moon" size=${15} /><//>
+          <${SectionHead} title="This evening" count=${evening.length}><${Icon} name="moon" size=${15} /><//>
           ${evening.map((i) => html`<${ItemRow} key=${i.key} item=${i} ghost=${ghostOf(i)} extra=${html`<button class="icon-btn sm" data-tip="Move back to today" aria-label=${`Move ${i.title} back to today`} onClick=${() => toDay(i)}><${Icon} name="today" size=${15} /></button>`} />`)}
           ${evening.length === 0 && html`<p class="hint">Move lighter things here with the moon button.</p>`}
         </div>
@@ -128,11 +128,11 @@ function DaySchedule({ rules, reminders, open }) {
   const fit = (text) => (fonts && bw ? clampLines(text, "400 12px Geist", bw - 72, 1) : text);
   const freeTxt = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} m` : ""} free` : `${m} m free`);
   return html`<section class="sched" aria-label="Today's schedule">
-    <div class="sched-head"><h2>the day</h2><span class="readout sched-now">${hhmm(now.getTime())}</span></div>
+    <div class="sched-head"><h2>The day</h2><span class="readout sched-now">${hhmm(now.getTime())}</span></div>
     <div class="sched-body blueprint" ref=${body}>
       <div class="sched-past" style=${`height:${pct(nowMin)}`} aria-hidden="true"></div>
       ${hours.map((h) => html`<div class="sched-hour" style=${`top:${pct(h * 60)}`}><span class="readout">${String(h).padStart(2, "0")}</span></div>`)}
-      ${blocks.map((b) => html`<div class=${`sched-block ${b.z < nowMin ? "past" : ""}`} style=${`top:${pct(b.a)};height:calc(${pct(b.z)} - ${pct(b.a)})`}><span>class</span><span class="readout">${fmtMin(b.a)}–${fmtMin(b.z)}</span></div>`)}
+      ${blocks.map((b) => html`<div class=${`sched-block ${b.z < nowMin ? "past" : ""}`} style=${`top:${pct(b.a)};height:calc(${pct(b.z)} - ${pct(b.a)})`}><span>Class</span><span class="readout">${fmtMin(b.a)}–${fmtMin(b.z)}</span></div>`)}
       ${gaps.map((g) => html`<div class="sched-gap" style=${`top:${pct(g.a)};height:calc(${pct(g.z)} - ${pct(g.a)})`}><span class="readout">${freeTxt(g.z - g.a)}</span></div>`)}
       ${rem.map((r) => html`<div class=${`sched-rem ${r.fired ? "past" : ""}`} style=${`top:${pct(r.m)}`} title=${r.text}><i aria-hidden="true"></i><span class="readout">${fmtMin(r.m)}</span><span class="sr-t">${fit(r.text)}</span></div>`)}
       ${ghostRem.map(({ turn, p }) => { const m = toMin(p.ghost.label || "09:00"); const title = p.ghost.title.replace(/^⏰\s*/, ""); return html`<div class="sched-rem ghost-rem" data-pid=${p.pid} style=${`top:${pct(m)}`} title=${title}><i aria-hidden="true"></i><span class="readout">${p.ghost.label}</span><span class="sr-t">${fit(title)}</span></div>`; })}

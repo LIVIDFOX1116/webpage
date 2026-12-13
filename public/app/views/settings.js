@@ -9,11 +9,11 @@ import { Icon, toast, confirmDialog } from "../ui.js";
 import { relDay, ds, hhmm } from "../dates.js";
 
 const SECTIONS = [
-  { id: "appearance", label: "appearance", icon: "eye" },
+  { id: "appearance", label: "Appearance", icon: "eye" },
   { id: "tivi", label: "TIVI", icon: "tivi" },
-  { id: "reminders", label: "reminders", icon: "bell" },
-  { id: "data", label: "data", icon: "download" },
-  { id: "account", label: "account", icon: "settings" },
+  { id: "reminders", label: "Reminders", icon: "bell" },
+  { id: "data", label: "Data", icon: "download" },
+  { id: "account", label: "Account", icon: "settings" },
 ];
 
 export function SettingsView({ r }) {
@@ -43,13 +43,13 @@ function Appearance() {
       <div class="seg">${[["system", "System"], ["dark", "Dark"], ["light", "Light"]].map(([k, l]) => html`<button class=${L.mode === k ? "on" : ""} aria-pressed=${L.mode === k} onClick=${() => set({ mode: k })}>${l}</button>`)}</div>
     <//>
     <${Row} label="Base" hint="The tint of every neutral surface.">
-      <div class="swatches">${BASES.map((b) => html`<button class=${`swatch base ${L.baseH === b.h ? "on" : ""}`} style=${`--h:${b.h}`} aria-pressed=${L.baseH === b.h} onClick=${() => set({ baseH: b.h })}><i></i><span>${b.name.toLowerCase()}</span></button>`)}</div>
+      <div class="swatches">${BASES.map((b) => html`<button class=${`swatch base ${L.baseH === b.h ? "on" : ""}`} style=${`--h:${b.h}`} aria-pressed=${L.baseH === b.h} onClick=${() => set({ baseH: b.h })}><i></i><span>${b.name}</span></button>`)}</div>
     <//>
     <${Row} label="Accent" hint="Buttons, focus, selection.">
-      <div class="swatches">${ACCENTS.map((a) => html`<button class=${`swatch acc ${L.accentH === a.h ? "on" : ""}`} style=${`--h:${a.h}`} aria-pressed=${L.accentH === a.h} onClick=${() => set({ accentH: a.h })}><i></i><span>${a.name.toLowerCase()}</span></button>`)}</div>
+      <div class="swatches">${ACCENTS.map((a) => html`<button class=${`swatch acc ${L.accentH === a.h ? "on" : ""}`} style=${`--h:${a.h}`} aria-pressed=${L.accentH === a.h} onClick=${() => set({ accentH: a.h })}><i></i><span>${a.name}</span></button>`)}</div>
     <//>
     <${Row} label="TIVI colour" hint="Match accent keeps TIVI in your palette.">
-      <div class="swatches">${TIVIS.map((t) => { const on = (L.tiviH ?? "accent") === t.h; const h = t.h === "accent" ? L.accentH : t.h; return html`<button class=${`swatch acc tivi-sw ${on ? "on" : ""}`} style=${`--h:${h}`} aria-pressed=${on} onClick=${() => set({ tiviH: t.h })}><i></i><span>${t.name.toLowerCase()}</span></button>`; })}</div>
+      <div class="swatches">${TIVIS.map((t) => { const on = (L.tiviH ?? "accent") === t.h; const h = t.h === "accent" ? L.accentH : t.h; return html`<button class=${`swatch acc tivi-sw ${on ? "on" : ""}`} style=${`--h:${h}`} aria-pressed=${on} onClick=${() => set({ tiviH: t.h })}><i></i><span>${t.name}</span></button>`; })}</div>
     <//>
     <${Row} label="Contrast" hint="High uses brighter text and solid outlines.">
       <div class="seg">${[["standard", "Standard"], ["high", "High"]].map(([k, l]) => html`<button class=${L.contrast === k ? "on" : ""} aria-pressed=${L.contrast === k} onClick=${() => set({ contrast: k })}>${l}</button>`)}</div>

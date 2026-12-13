@@ -48,7 +48,7 @@
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
   /* app scale, ratio 1.2 from a 15px body */
   --t-xs: 0.75rem; --t-sm: 0.8125rem; --t-md: 0.9375rem; --t-lg: 1.125rem;
-  --t-xl: 1.35rem; --t-2xl: 1.62rem; --t-3xl: 2.25rem; --t-display: 2.75rem;
+  --t-xl: 1.35rem; --t-2xl: 1.62rem; --t-3xl: 2.25rem; --t-display: 3rem;
 
   /* Radius: 10px surfaces, pills on controls and tags */
   --radius: 10px;

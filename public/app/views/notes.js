@@ -24,7 +24,7 @@ export function NotesView() {
     </form>
     ${notes.length > 6 && html`<label class="search-in"><${Icon} name="search" size=${15} /><input value=${q} onInput=${(e) => setQ(e.target.value)} placeholder="Filter notes" aria-label="Filter notes" /></label>`}
     <div class="note-list">
-      ${ghosts.map(({ turn, p }) => html`<article key=${p.pid} class=${`note ghost-card ${p.isNew ? "condense" : ""}`} data-pid=${p.pid}><span class="g-tag">new note</span><p>${p.fields?.text}</p><footer><span class="grow"></span><${GhostActions} turn=${turn} p=${p} /></footer></article>`)}
+      ${ghosts.map(({ turn, p }) => html`<article key=${p.pid} class=${`note ghost-card ${p.isNew ? "condense" : ""}`} data-pid=${p.pid}><span class="g-tag">New note</span><p>${p.fields?.text}</p><footer><span class="grow"></span><${GhostActions} turn=${turn} p=${p} /></footer></article>`)}
       ${shown.map((n) => html`<article key=${n.id} class="note">
         <p>${n.text}</p>
         <footer><span class="mono muted">${relDay(ds(new Date(n.at)))} at ${hhmm(n.at)}</span><span class="grow"></span>

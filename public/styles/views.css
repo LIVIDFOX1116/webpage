@@ -60,7 +60,7 @@
 .cal-head h1 { font-size: var(--t-display); }
 .month { border: 1px solid var(--line); border-radius: var(--r-xl); overflow: hidden; background: var(--n1); }
 .month-dow { display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 1px solid var(--line); }
-.month-dow span { padding: 8px 12px; font-size: var(--t-xs); color: var(--n10); text-transform: lowercase; }
+.month-dow span { padding: 8px 12px; font-size: var(--t-xs); color: var(--n10); }
 .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(104px, 1fr); }
 .cell { position: relative; padding: 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; min-width: 0; cursor: default; outline-offset: -2px; transition: background-color var(--dur-2); }
 .cell:nth-child(7n) { border-right: 0; }
@@ -83,7 +83,7 @@
 .wday { min-height: 320px; padding: 8px 12px; border-radius: var(--r-xl); border: 1px solid var(--line); min-width: 0; }
 .wday.is-today { border-color: oklch(from var(--a9) l c h / 0.5); }
 .wday.past .wday-h { color: var(--n9); }
-.wday-h { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: var(--t-xs); color: var(--n10); text-transform: lowercase; }
+.wday-h { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: var(--t-xs); color: var(--n10); }
 .wday-n { font: 400 var(--t-xl)/1 var(--display); color: var(--n12); }
 .wday.is-today .wday-n { color: var(--a10); }
 .wday .row { margin: 0 -8px; padding: 8px; gap: 8px; }
@@ -104,7 +104,7 @@
 .pcard:hover { border-color: var(--line-strong); }
 .pcard:active { scale: 0.99; }
 .pcard-top { display: flex; align-items: flex-start; gap: 8px; }
-.pcard-t { font: 400 var(--t-2xl)/1.02 var(--display); text-transform: lowercase; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pcard-t { font: 400 var(--t-2xl)/1.02 var(--display); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pin { color: var(--a10); }
 .pcard-d { font-size: var(--t-sm); color: var(--n10); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pcard-phases { display: flex; gap: 4px; margin-top: auto; }
@@ -119,7 +119,7 @@
 .edit-t input:hover { background: var(--n2) !important; }
 .edit-t input:focus { outline: 2px solid var(--a9); outline-offset: 2px; }
 .edit-t input:focus-visible { outline: 2px solid var(--a9); outline-offset: 2px; }
-.edit-t input { font-family: var(--display); text-transform: lowercase; }
+.edit-t input { font-family: var(--display); }
 .edit-t.sm { font-size: var(--t-xl); }
 .edit-d { border-color: transparent !important; background: transparent !important; resize: none; padding: 2px 8px !important; margin-left: -8px; color: var(--n10) !important; min-height: 0 !important; overflow: hidden; }
 .edit-d:hover { background: var(--n2) !important; }
@@ -275,8 +275,7 @@
 /* Phone: the day diagram comes first and shorter, so the signature is in reach. */
 @container view (max-width: 640px) { .today-grid .sched { order: -1; } .sched-body { height: 360px !important; } }
 
-/* Capitalisation, applied consistently (Apple writing.md): labels, statuses and
-   controls are lowercase like the heads; running sentences keep sentence case. */
-.set-label, .field > span, .field.inline > span, .tivi-mood, .card-why summary, .insp-kind, .pal-group, .stat-l, .heat-key, .month-dow span { text-transform: lowercase; }
 /* Phone: 16px body (Apple: readable default sizes); controls grow with the text. */
 @media (max-width: 899px) { :root { --t-md: 1rem; --t-sm: 0.875rem; } }
+/* The priority flag sits inline before a chip's title, not on its own line. */
+.chip .ic { display: inline-block; vertical-align: -1px; margin-right: 4px; color: var(--a10); }

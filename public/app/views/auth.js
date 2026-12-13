@@ -24,7 +24,7 @@ export function AuthView({ mode, onDone }) {
   };
   return html`<div class="auth">
     <form ref=${card} class="auth-card glass" onSubmit=${submit} aria-labelledby="auth-h">
-      <div class="auth-brand"><span class="brand-mark lg" aria-hidden="true"><i></i></span><span class="brand-name">TIMELINE</span></div>
+      <div class="auth-brand"><span class="brand-mark lg" aria-hidden="true"><i></i></span><span class="brand-name">Timeline</span></div>
       <h1 id="auth-h">${signup ? "Make your timeline" : "Welcome back"}</h1>
       <p class="lede">${signup ? "Everything stays on this machine." : "Sign in to pick up where you left off."}</p>
       ${signup && html`<label class="field"><span>Your name</span><input value=${f.name} onInput=${on("name")} autocomplete="name" placeholder="What should TIVI call you?" /></label>`}
