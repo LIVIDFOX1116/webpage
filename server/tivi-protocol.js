@@ -345,8 +345,7 @@ function reminderChecks(at, rules, warnings, now) {
     const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][when.getDay()];
     const first = (rules.firstClass || {})[day];
     if (first && hhmm < first) warnings.push("Before your first class");
-    const blocks = (rules.classBlocks || {})[day] || [];
-    if (blocks.some(b => { const [s, e] = String(b).split("-"); return s && e && hhmm >= s && hhmm < e; })) warnings.push("Clashes with a class");
+    // No class-clash warning: a reminder takes no time, so landing in a class isn't a conflict.
   }
   return { value: `${m[1]}T${m[2]}:${m[3]}`, date: m[1], time: hhmm };
 }

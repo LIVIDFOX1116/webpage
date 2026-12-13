@@ -118,6 +118,14 @@ test("risk tiers: deletes, flagged moves, past dates and name matches need a tap
   assert.equal(validateProposal({ type: "create_note", text: "hi" }, c, { pid: "e" }).proposal.tier, 1);
 });
 
+test("a reminder during a class isn't flagged as a clash (it takes no time)", () => {
+  const db = fixture();
+  const c = { ...ctxFor(db), rules: { firstClass: {}, classBlocks: { Wed: ["10:00-12:00"] } } };
+  const v = validateProposal({ type: "create_reminder", text: "Collect bicycle", at: "2030-01-02T10:30" }, c, { pid: "r" });
+  assert.ok(v.ok, v.reason);
+  assert.ok(!JSON.stringify(v.proposal).includes("Clashes with a class"));
+});
+
 test("apply then undo restores every touched entity exactly", () => {
   const db = fixture();
   const before = structuredClone(db);
