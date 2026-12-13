@@ -187,6 +187,11 @@ export async function stream({ model, systemPrompt, messages, baseUrl, attachmen
   }
   adapter && adapter.end();
   console.log(`[lmstudio] stream model=${useModel} ms=${Date.now() - t0} finish=${finish || "-"} retried=${retried ? "yes" : "no"} structured=${json ? "yes" : "no"}`);
+  // Cut off by the length limit: what arrived is kept, but the plan is incomplete
+  // (often the context window is too small for TIVI's prompt). Say so and how to fix it.
+  if (finish === "length" && !retried) {
+    return { text, error: `The reply was cut short (the model ran out of room). In LM Studio, reload "${useModel}" with a context length of 16384 or more, or use a model that doesn't think out loud.` };
+  }
   return { text };
 }
 
