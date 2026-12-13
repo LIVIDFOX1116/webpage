@@ -8,6 +8,10 @@
 ════════════════════════════════════════ */
 import { withOpenAIAttachments, isNoVisionError } from "../attachments.js";
 import { readSSE } from "./stream-util.js";
+import { turnSchema, JSON_PROTOCOL_NOTE, createJsonTurnAdapter } from "./json-turn.js";
+
+// Structured output (json_schema) is on by default; LMSTUDIO_STRUCTURED=0 turns it off.
+const STRUCTURED = process.env.LMSTUDIO_STRUCTURED !== "0";
 
 const DEFAULT_BASE = "http://localhost:1234/v1";
 
@@ -39,7 +43,7 @@ const RETRY_MAX_TOKENS = 2000;
 
 /* One non-streaming request. Only message.content is read: if LM Studio
    splits reasoning into message.reasoning_content, that is ignored. */
-async function complete(base, model, messages, maxTokens) {
+async function complete(base, model, messages, maxTokens, extra = {}) {
   let res;
   try {
     res = await fetch(`${base}/chat/completions`, {
@@ -56,6 +60,7 @@ async function complete(base, model, messages, maxTokens) {
         reasoning_effort: "none",
         chat_template_kwargs: { enable_thinking: false },
         stream: false,
+        ...extra,
       }),
     });
   } catch {
@@ -100,7 +105,7 @@ function friendly(msg, { base, useModel, hasImages, network }) {
    reasoning_content (when LM Studio splits it out) to onReasoning. If the
    stream ends with no answer (a thinking model ran out of room), it falls
    back to one non-streamed retry with thinking switched off. */
-export async function stream({ model, systemPrompt, messages, baseUrl, attachments }, { onText, onReasoning, signal } = {}) {
+export async function stream({ model, systemPrompt, messages, baseUrl, attachments, structured }, { onText, onReasoning, signal } = {}) {
   messages = withOpenAIAttachments(messages, attachments, { maxChars: DOC_CHAR_BUDGET });
   const hasImages = (attachments || []).some(a => a.kind === "image");
   const base = baseUrl || DEFAULT_BASE;
@@ -110,20 +115,39 @@ export async function stream({ model, systemPrompt, messages, baseUrl, attachmen
     catch { return { error: NOT_RUNNING(base) }; }
     if (!useModel) return { error: "LM Studio is running but no chat model is loaded. Load one in LM Studio, then try again." };
   }
-  const full = [{ role: "system", content: systemPrompt }, ...messages];
+  // Structured mode: a strict per-turn JSON schema (live ids as enums), and the
+  // streamed JSON is turned back into the line protocol before it reaches onText.
+  let json = structured && STRUCTURED ? {
+    prompt: systemPrompt + JSON_PROTOCOL_NOTE,
+    format: { type: "json_schema", json_schema: { name: "tivi_turn", strict: true, schema: turnSchema(structured.aliases) } },
+  } : null;
   const t0 = Date.now();
+  const request = () => fetch(`${base}/chat/completions`, {
+    method: "POST",
+    signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: useModel, messages: [{ role: "system", content: json ? json.prompt : systemPrompt }, ...messages],
+      temperature: json ? 0.3 : 0.4, max_tokens: MAX_TOKENS,
+      reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false },
+      stream: true,
+      ...(json ? { response_format: json.format } : {}),
+    }),
+  });
   let res;
   try {
-    res = await fetch(`${base}/chat/completions`, {
-      method: "POST",
-      signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: useModel, messages: full, temperature: 0.4, max_tokens: MAX_TOKENS,
-        reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false },
-        stream: true,
-      }),
-    });
+    res = await request();
+    // An older LM Studio (or a model/engine without grammar support) rejects
+    // response_format: fall back to the plain line protocol once.
+    if (!res.ok && json) {
+      const data = await res.clone().json().catch(() => ({}));
+      const msg = String(data.error?.message || data.error || "");
+      if (/response_format|json_schema|grammar|schema/i.test(msg) || res.status === 400) {
+        console.log(`[lmstudio] structured output rejected (${res.status}: ${msg.slice(0, 120)}); using the line protocol`);
+        json = null;
+        res = await request();
+      }
+    }
   } catch (e) {
     if (signal && signal.aborted) return { aborted: true, text: "" };
     return { error: NOT_RUNNING(base) };
@@ -132,6 +156,8 @@ export async function stream({ model, systemPrompt, messages, baseUrl, attachmen
     const data = await res.json().catch(() => ({}));
     return { error: friendly(data.error?.message || data.error || `LM Studio request failed (${res.status}).`, { base, useModel, hasImages }) };
   }
+  const adapter = json && onText ? createJsonTurnAdapter(onText) : null;
+  const out = adapter ? (d) => adapter.push(d) : onText;
   let text = "", finish = null;
   try {
     await readSSE(res, (chunk) => {
@@ -140,7 +166,7 @@ export async function stream({ model, systemPrompt, messages, baseUrl, attachmen
       const d = choice.delta || {};
       const reasoning = d.reasoning_content || d.reasoning;
       if (reasoning && onReasoning) onReasoning(reasoning);
-      if (d.content) { text += d.content; onText && onText(d.content); }
+      if (d.content) { text += d.content; out && out(d.content); }
       if (choice.finish_reason) finish = choice.finish_reason;
     });
   } catch (e) {
@@ -150,16 +176,17 @@ export async function stream({ model, systemPrompt, messages, baseUrl, attachmen
   let retried = false;
   if (!stripThinking(text) && !(signal && signal.aborted)) {
     retried = true;
-    const r = await complete(base, useModel, [{ role: "system", content: systemPrompt }, ...withNoThink(messages)], RETRY_MAX_TOKENS);
+    const r = await complete(base, useModel, [{ role: "system", content: json ? json.prompt : systemPrompt }, ...withNoThink(messages)], RETRY_MAX_TOKENS, json ? { response_format: json.format } : {});
     if (r.error) return { error: friendly(r.error, { base, useModel, hasImages, network: r.network }) };
     if (!r.text) {
       return { error: finish === "length" || r.finish === "length"
         ? `The model ran out of room before answering (context window full). In LM Studio, reload "${useModel}" with a larger context length (16384 or more).`
         : "LM Studio returned an empty reply. Try again, or pick a different model." };
     }
-    text = r.text; onText && onText(r.text);
+    text = r.text; out && out(r.text);
   }
-  console.log(`[lmstudio] stream model=${useModel} ms=${Date.now() - t0} finish=${finish || "-"} retried=${retried ? "yes" : "no"}`);
+  adapter && adapter.end();
+  console.log(`[lmstudio] stream model=${useModel} ms=${Date.now() - t0} finish=${finish || "-"} retried=${retried ? "yes" : "no"} structured=${json ? "yes" : "no"}`);
   return { text };
 }
 

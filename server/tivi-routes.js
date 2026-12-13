@@ -137,7 +137,7 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
 
       const result = await (provider.stream
         ? provider.stream(
-            { ...(await providerCreds(providerName, req.user)), model: prefs.aiModel, systemPrompt: `${stable}\n\n${live}`, systemParts: { stable, live }, messages, attachments },
+            { ...(await providerCreds(providerName, req.user)), model: prefs.aiModel, systemPrompt: `${stable}\n\n${live}`, systemParts: { stable, live }, messages, attachments, structured: { aliases } },
             { onText: (d) => splitter.push(d), onReasoning: (r) => splitter.push(`<think>${r}</think>`), signal: ctrl.signal },
           )
         : provider.chat({ ...(await providerCreds(providerName, req.user)), model: prefs.aiModel, systemPrompt: `${stable}\n\n${live}`, systemParts: { stable, live }, messages, attachments })
