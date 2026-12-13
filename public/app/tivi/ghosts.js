@@ -71,12 +71,12 @@ export function GhostRow({ turn, p, showDate = true, leaving }) {
   const ref = useEnter(turn, p);
   const g = p.ghost || {};
   const title = g.title || p.ghostCard?.title || p.fields?.title || p.fields?.text || p.label;
-  const sub = [g.label && g.kind !== "work" ? g.label : null, showDate && g.date ? relDay(g.date) : null, g.oldDate ? `was ${relDay(g.oldDate)}` : null].filter(Boolean).join(" · ");
+  const sub = [g.label && g.kind !== "work" ? g.label : null, showDate && g.date ? relDay(g.date) : null, g.oldDate ? `was ${relDay(g.oldDate)}` : null].filter(Boolean).join(", ");
   const state = leaving ? (getState(turn, p) === "applied" ? "solidify" : "evaporate") : "";
   return html`<div ref=${ref} class=${`ghost-row ${p.isNew ? "condense" : ""} ${state} ${p.tier === 2 ? "t2" : ""}`} data-pid=${p.pid} data-turn=${turn.id}>
     <span class="g-dot" aria-hidden="true"></span>
     <span class="g-main">
-      <span class="g-tag">${ghostVerb(p)}${p.tier === 2 ? " · needs your OK" : ""}</span>
+      <span class="g-tag">${ghostVerb(p)}${p.tier === 2 ? html`<span class="t2-note">needs your OK</span>` : ""}</span>
       <span class=${`g-title ${g.action === "delete" ? "strike" : ""}`}>${title}</span>
       ${sub && html`<span class="g-sub mono">${sub}</span>`}
     </span>

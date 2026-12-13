@@ -9,11 +9,11 @@ import { Icon, toast, confirmDialog } from "../ui.js";
 import { relDay, ds, hhmm } from "../dates.js";
 
 const SECTIONS = [
-  { id: "appearance", label: "Appearance", icon: "eye" },
+  { id: "appearance", label: "appearance", icon: "eye" },
   { id: "tivi", label: "TIVI", icon: "tivi" },
-  { id: "reminders", label: "Reminders", icon: "bell" },
-  { id: "data", label: "Data", icon: "download" },
-  { id: "account", label: "Account", icon: "settings" },
+  { id: "reminders", label: "reminders", icon: "bell" },
+  { id: "data", label: "data", icon: "download" },
+  { id: "account", label: "account", icon: "settings" },
 ];
 
 export function SettingsView({ r }) {

@@ -28,7 +28,7 @@ export function CalendarView() {
     ro.observe(grid.current);
     return () => ro.disconnect();
   });
-  const fitChip = (title) => (fonts && cellW > 60 ? clampLines(title, "400 12px Geist", cellW - 30, 2) : title);
+  const fitChip = (title) => (fonts && cellW > 60 ? clampLines(title, "400 12px Geist", cellW - 30, 1) : title);
   const open = useOpen();
   const t = today();
   const [mode, setMode] = useState(innerWidth < 700 ? "week" : "month");
@@ -115,7 +115,7 @@ export function CalendarView() {
     </div>`}
 
     ${mode === "month" && html`<section class="day-panel" aria-label=${`Selected day, ${longDay(sel)}`}>
-      <header class="sec-head"><h2>${relDay(sel) === longDay(sel) ? longDay(sel) : `${relDay(sel)} · ${longDay(sel)}`}</h2><span class="grow"></span>
+      <header class="sec-head"><h2>${relDay(sel) === longDay(sel) ? longDay(sel) : `${relDay(sel)}, ${longDay(sel)}`}</h2><span class="grow"></span>
         <button class="btn sm ghost" onClick=${() => setUi({ quickAdd: { mode: "item", due: sel } })}><${Icon} name="plus" size=${15} /> Add</button></header>
       ${selItems.map((i) => html`<${ItemRow} key=${i.key} item=${i} showDate=${false} ghost=${ghostFor(open, i.kind, i.id)} draggable />`)}
       ${selGhosts.map(({ turn, p }) => html`<${GhostRow} key=${p.pid} turn=${turn} p=${p} showDate=${false} />`)}

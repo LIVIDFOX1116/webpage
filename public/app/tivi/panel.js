@@ -51,7 +51,7 @@ export function TiviPanel({ asSheet, onClose }) {
     ${asSheet && html`<div class="sheet-grab" aria-hidden="true"></div>`}
     <header class="tivi-head">
       <span class=${`tivi-mark m-${mood}`} aria-hidden="true"><i></i></span>
-      <span class="tivi-name">tivi</span>
+      <span class="tivi-name">TIVI</span>
       <span class="tivi-mood">${MOOD_LABEL[mood] || ""}</span>
       <span class="grow"></span>
       ${turns.length > 0 && html`<button class="icon-btn" aria-label="New conversation" onClick=${async () => { if (!openProposals().length || await confirmDialog({ title: "Start a new conversation?", body: "Proposals you haven't reviewed will be dropped.", ok: "Start over" })) clearConversation(); }}><${Icon} name="edit" /></button>`}
@@ -119,7 +119,7 @@ function Card({ t, p }) {
     <p class="card-label">${p.label}</p>
     ${p.diff?.length > 0 && html`<dl class="diff">${p.diff.map((d) => html`<div><dt>${d.label}</dt><dd><s>${fmt(d.from)}</s><${Icon} name="right" size=${12} /><b>${fmt(d.to)}</b></dd></div>`)}</dl>`}
     ${p.warnings?.map((w) => html`<p class="card-warn">${w}</p>`)}
-    ${p.tier === 2 && p.tierReasons?.length > 0 && !done && html`<p class="card-why-ok">${p.tierReasons.join(" · ")}</p>`}
+    ${p.tier === 2 && p.tierReasons?.length > 0 && !done && html`<p class="card-why-ok">${p.tierReasons.join("; ")}</p>`}
     ${p.why && html`<details class="card-why"><summary>Why</summary><p>${p.why}</p></details>`}
     ${p.type === "ask_choice" && html`<div class="choices" role="radiogroup" aria-label="Options">${(p.choices || []).map((c, i) => html`<label class=${`choice ${choice === i ? "on" : ""}`}><input type="radio" name=${`c-${t.id}-${p.pid}`} disabled=${done} checked=${choice === i} onChange=${() => setChoice(i)} /><span>${c.label}</span></label>`)}</div>`}
     ${p.error && html`<p class="card-warn">${p.error}</p>`}
@@ -155,7 +155,7 @@ function BatchBar() {
   const risky = open.length - safe.length;
   const byTurn = (list) => { const m = new Map(); for (const { turn, p } of list) m.set(turn.id, [...(m.get(turn.id) || []), p.pid]); return m; };
   return html`<div class="batch" role="region" aria-label="Review all changes">
-    <span class="batch-count"><b class="mono">${open.length}</b> drafts${risky ? html` · <span class="t2-txt">${risky} need your OK</span>` : ""}</span>
+    <span class="batch-count"><b class="mono">${open.length}</b> drafts${risky ? html`<span class="t2-txt">${risky} need your OK</span>` : ""}</span>
     <span class="grow"></span>
     <button class="icon-btn" aria-label="Previous draft on the timeline" onClick=${() => stepGhost(-1) || navigate("/calendar")}><${Icon} name="left" /></button>
     <button class="icon-btn" aria-label="Next draft on the timeline" onClick=${() => stepGhost(1) || navigate("/calendar")}><${Icon} name="right" /></button>
@@ -195,7 +195,7 @@ function Composer() {
     <div class="comp-row">
       <button type="button" class="icon-btn" aria-label="Attach files" data-tip="Attach images, PDFs or text" onClick=${() => fileIn.current.click()}><${Icon} name="clip" /></button>
       <input ref=${fileIn} type="file" multiple hidden accept="image/*,application/pdf,.txt,.md,.csv,.json" onChange=${(e) => { addFiles(e.target.files); e.target.value = ""; }} />
-      <textarea ref=${ta} rows="1" placeholder="Ask TIVI to plan, move or break down…" aria-label="Message TIVI" value=${draft}
+      <textarea ref=${ta} rows="1" placeholder="Ask TIVI…" aria-label="Message TIVI" value=${draft}
         onInput=${(e) => setDraft(e.target.value)} onKeyDown=${onKey}
         onFocus=${() => window.dispatchEvent(new CustomEvent("tivi:mood", { detail: { mood: "listening", soft: true } }))}
         onBlur=${() => window.dispatchEvent(new CustomEvent("tivi:mood", { detail: { mood: tiviState().mood, soft: true } }))}></textarea>

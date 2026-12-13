@@ -93,8 +93,8 @@
   transition: border-color var(--dur-4), background-color var(--dur-4), opacity var(--dur-4); }
 .card.t2 { border-color: oklch(from var(--warn) l c h / 0.55); }
 .card-top { display: flex; align-items: center; gap: 8px; }
-.card-tag { font: 400 var(--t-xs)/1 var(--font); text-transform: lowercase; color: var(--tivi-ink); padding: 4px 8px; border-radius: var(--r-pill); border: 1px solid var(--tivi-line); }
-.card.t2 .card-tag { color: var(--warn); border-color: oklch(from var(--warn) l c h / 0.55); }
+.card-tag { font: 500 var(--t-xs)/1 var(--font); text-transform: lowercase; color: var(--tivi-ink); }
+.card.t2 .card-tag { color: var(--warn); }
 .card-state { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-xs); color: var(--n10); }
 .card-state.s-applied { color: var(--ok); }
 .card-state.s-failed { color: var(--danger); }
@@ -123,7 +123,7 @@
 .btn.tivi-keep:hover { background: var(--tivi-strong); }
 /* Kept: solidify — dashed aurora → solid neutral */
 .card.st-applied { border-style: solid; border-color: var(--line-strong); background: oklch(from var(--n3) l c h / 0.7); }
-.card.st-applied .card-tag { color: var(--n10); border-color: var(--line-strong); }
+.card.st-applied .card-tag { color: var(--n10); }
 .card.st-rejected, .card.st-undone { opacity: 0.55; border-style: solid; border-color: var(--line); background: transparent; }
 .card.st-rejected .card-label, .card.st-undone .card-label { text-decoration: line-through; color: var(--n10); }
 .card.st-failed { border-color: oklch(from var(--danger) l c h / 0.5); }
@@ -140,10 +140,13 @@
 .restore { justify-self: start; }
 
 /* Batch bar */
-.batch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 8px 8px 16px; margin: 0 12px 8px; border-radius: var(--r-pill); background: var(--n1); border: 1px solid var(--tivi-line); font-size: var(--t-sm);
+.batch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 8px 8px 12px; margin: 0 12px 8px; border-radius: var(--r-lg); background: var(--n1); border: 1px solid var(--tivi-line); font-size: var(--t-sm);
   transition: opacity var(--dur-4) var(--ease-out), translate var(--dur-4) var(--ease-out); }
 @starting-style { .batch { opacity: 0; translate: 0 8px; } }
 .batch-count b { color: var(--tivi-ink); }
+.batch-count { display: inline-flex; gap: 8px; align-items: baseline; }
+.g-tag { display: inline-flex; gap: 8px; align-items: baseline; }
+.t2-note { color: var(--warn); }
 .t2-txt { color: var(--warn); }
 
 /* Composer */
@@ -151,7 +154,8 @@
 .comp-files { margin: 0 2px 8px; }
 .comp-row { display: flex; align-items: flex-end; gap: 8px; }
 /* The textarea is the field: its own 3:1 edge, the attach and send controls beside it. */
-.comp-row textarea { resize: none; min-height: 36px; max-height: 172px; padding: 8px 12px !important; line-height: 1.45; border-radius: var(--r-2xl) !important; background: var(--n1) !important; }
+.comp-row textarea { resize: none; min-height: 36px; max-height: 172px; padding: 8px 12px !important; line-height: 1.45; border-radius: var(--r-lg) !important; background: var(--n1) !important; overflow-y: hidden; scrollbar-width: none; white-space: pre-wrap; }
+.comp-row textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .comp-row textarea:focus { outline: 2px solid var(--tivi); outline-offset: 2px; }
 .send { position: relative; width: 36px; height: 36px; flex: none; border-radius: var(--r-pill); background: var(--tivi); color: var(--on-tivi); display: grid; place-items: center; transition: background-color var(--dur-3), opacity var(--dur-3), scale var(--dur-1); }
 .send[data-empty] { opacity: 0.5; }

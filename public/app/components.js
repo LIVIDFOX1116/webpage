@@ -33,7 +33,7 @@ export function ItemRow({ item, ghost, showDate = true, showProject = true, fade
       </span>` : null}
     </span>
     ${extra && html`<span class="row-extra" onClick=${(e) => e.stopPropagation()}>${extra}</span>`}
-    ${g && html`<span class="row-ghost" onClick=${(e) => e.stopPropagation()}><span class="g-tag">TIVI · ${ghostVerb(g)} ${gHint}</span><${GhostActions} turn=${ghost.turn} p=${g} compact /></span>`}
+    ${g && html`<span class="row-ghost" onClick=${(e) => e.stopPropagation()}><span class="g-tag">${ghostVerb(g)} ${gHint}</span><${GhostActions} turn=${ghost.turn} p=${g} compact /></span>`}
   </div>`;
 }
 

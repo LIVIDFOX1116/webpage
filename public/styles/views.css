@@ -27,7 +27,7 @@
 .sched { position: sticky; top: 8px; padding: 16px; border-radius: var(--r-xl); border: 1px solid var(--line); background: var(--n1); }
 .sched-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
 .sched-head h2 { font-size: var(--t-2xl); }
-.sched-now { color: var(--a9); }
+.sched-now { color: var(--a10); }
 .sched-body { position: relative; height: 600px; margin-left: 36px; border-left: 1px solid var(--line-strong); border-radius: 0 var(--r-md) var(--r-md) 0; }
 .sched-past { position: absolute; left: 0; right: 0; top: 0; background: oklch(from var(--n1) l c h / 0.55); pointer-events: none; z-index: 1; }
 .sched-hour { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); }
@@ -199,7 +199,7 @@
 /* ─── Settings ─── */
 .set-grid { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
 .set-nav { position: sticky; top: 0; display: grid; gap: 2px; }
-.set-nav a { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 12px; border-radius: var(--r-md); color: var(--n10); text-transform: lowercase; }
+.set-nav a { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 12px; border-radius: var(--r-md); color: var(--n10); }
 .set-nav a:hover { background: var(--n3); color: var(--n12); }
 .set-nav a.on { background: var(--n4); color: var(--n12); }
 .set-card { padding: 20px 24px; border-radius: var(--r-xl); background: var(--n2); display: grid; gap: 4px; }
@@ -252,3 +252,25 @@
 
 /* after the base rules so it wins */
 @container view (max-width: 760px) { .set-grid { grid-template-columns: 1fr; } .set-nav { position: static; display: flex; overflow-x: auto; gap: 4px; } .set-nav a { white-space: nowrap; } }
+
+/* Inline fields (note capture, project title and description, new phase) keep
+   their quiet look but always show a 3:1 edge and a keyboard focus ring. */
+.capture textarea, .edit-t input, .edit-d, .add-phase input { box-shadow: inset 0 -1px 0 var(--input-line) !important; border-radius: 0 !important; }
+.capture textarea:focus-visible, .edit-d:focus-visible, .add-phase input:focus-visible { outline: 2px solid var(--a9); outline-offset: 2px; }
+
+/* User content keeps the user's casing (Lumen lowercases only the app's own heads). */
+.keep-case, .pcard-t, .edit-t, .edit-t input, .phase-h .edit-t input, .crumbs:has(.crumb-up) .crumb-cur { text-transform: none !important; }
+/* Calendar chips: one line, cut cleanly (pretext fits the text, CSS guards the edge). */
+.chip { white-space: nowrap; text-overflow: ellipsis; }
+/* Page-head actions line up with the heading, not the subtitle. */
+.page-head { align-items: flex-start; }
+.page-head > .rituals, .page-head > .btn, .page-head > div:not(:first-child) { margin-top: 8px; }
+/* Project action row: one control height; pin and trash stay together. */
+.proj-meta { align-items: center; }
+.proj-meta .field.inline input { min-height: 36px; }
+.proj-meta .btn { height: 36px; }
+.proj-meta .seg button { height: 30px; }
+.proj-acts { display: inline-flex; gap: 4px; }
+.edit-d { field-sizing: content; min-height: 0; }
+/* Phone: the day diagram comes first and shorter, so the signature is in reach. */
+@container view (max-width: 640px) { .today-grid .sched { order: -1; } .sched-body { height: 360px !important; } }

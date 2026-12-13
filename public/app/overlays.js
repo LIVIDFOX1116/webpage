@@ -70,7 +70,7 @@ export function Palette() {
   useEffect(() => { input.current.focus(); }, []);
   const results = useMemo(() => {
     const cmds = commands().map((c) => ({ ...c, group: "Commands" }));
-    const items = allItems(s).filter((i) => !i.done).map((i) => ({ id: i.key, label: i.title, sub: [i.projectName, i.due && relDay(i.due)].filter(Boolean).join(" · "), icon: i.kind === "work" ? "check" : "projects", group: "Items", run: () => setUi({ inspector: i.key }) }));
+    const items = allItems(s).filter((i) => !i.done).map((i) => ({ id: i.key, label: i.title, sub: [i.projectName, i.due && relDay(i.due)].filter(Boolean).join(", "), icon: i.kind === "work" ? "check" : "projects", group: "Items", run: () => setUi({ inspector: i.key }) }));
     const projects = s.projects.map((p) => ({ id: p.id, label: p.name, icon: "projects", group: "Projects", run: () => navigate(`/projects/${p.id}`) }));
     const notes = s.notes.slice(0, 200).map((n) => ({ id: n.id, label: n.text.slice(0, 80), icon: "notes", group: "Notes", run: () => navigate("/notes") }));
     const all = [...cmds, ...projects, ...items, ...notes];
@@ -130,7 +130,7 @@ export function QuickAdd({ mode: initial = "item", preset = {} }) {
         toast(`Added to ${parsed.project.name}`, { tone: "ok", ms: 3000 });
       } else {
         const w = await addWork({ title, deadline: due, priority: parsed.priority || "med" });
-        if (w) toast(`Added “${title}”${due ? ` · ${relDay(due)}` : ""}`, { tone: "ok", ms: 3000 });
+        if (w) toast(`Added “${title}”${due ? `, due ${relDay(due)}` : ""}`, { tone: "ok", ms: 3000 });
       }
     } else if (mode === "project") {
       const p = await addProject({ name: v });

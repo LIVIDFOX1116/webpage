@@ -410,7 +410,7 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
       if ("deadline" in o) { const d = cleanDate(o.deadline, warnings, today); if (d.error) return fail(d.error); p.fields.deadline = d.value; }
       p.fields.priority = pri(o.priority) || "med";
       if (o.notes) p.fields.notes = str(o.notes, 2000);
-      p.label = `${p.fields.priority === "high" ? "🚩 " : ""}New work "${title}"${p.fields.deadline ? ` · due ${p.fields.deadline}` : ""}`;
+      p.label = `${p.fields.priority === "high" ? "🚩 " : ""}New work "${title}"${p.fields.deadline ? `, due ${p.fields.deadline}` : ""}`;
       if (p.fields.deadline) p.ghost = { date: p.fields.deadline, title, label: "Work", kind: "work" };
       p.ghostCard = { kind: "work", title, notes: p.fields.notes || "", deadline: p.fields.deadline || null, priority: p.fields.priority };
       break;
@@ -453,7 +453,7 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
       p.fields.name = name;
       if (o.description) p.fields.description = str(o.description, 2000);
       if ("deadline" in o) { const d = cleanDate(o.deadline, warnings, today); if (d.error) return fail(d.error); p.fields.deadline = d.value; }
-      p.label = `New project "${name}"${p.fields.deadline ? ` · deadline ${p.fields.deadline}` : ""}`;
+      p.label = `New project "${name}"${p.fields.deadline ? `, deadline ${p.fields.deadline}` : ""}`;
       if (p.fields.deadline) p.ghost = { date: p.fields.deadline, title: name, label: "Project deadline", kind: "project" };
       p.ghostCard = { kind: "project", title: name, notes: p.fields.description || "", deadline: p.fields.deadline || null };
       if (ctx.pendingProjects && !nested) { ctx.pendingProjects.set(name.toLowerCase(), pid); }
@@ -533,7 +533,7 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
         }
       } else if (o.phaseId && !phaseName) phaseName = str(o.phaseId, 120); // a phase title in the id field
       if (!p.phaseId) p.phaseTitle = phaseName || "";
-      p.label = `${p.fields.priority === "high" ? "🚩 " : ""}New task "${title}" → ${projectName}${phaseName ? ` / ${phaseName}` : ""}${p.fields.due ? ` · due ${p.fields.due}` : ""}`;
+      p.label = `${p.fields.priority === "high" ? "🚩 " : ""}New task "${title}" → ${projectName}${phaseName ? ` / ${phaseName}` : ""}${p.fields.due ? `, due ${p.fields.due}` : ""}`;
       if (p.fields.due) p.ghost = { date: p.fields.due, title, label: projectName, kind: "task" };
       break;
     }

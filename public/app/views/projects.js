@@ -23,7 +23,7 @@ export function ProjectsView() {
     <div class="pgrid">
       ${sorted.map((p) => html`<${ProjectCard} key=${p.id} p=${p} />`)}
       ${ghosts.map(({ turn, p }) => html`<div key=${p.pid} class=${`pcard ghost-card ${p.isNew ? "condense" : ""}`} data-pid=${p.pid}>
-        <span class="g-tag">TIVI · New project</span>
+        <span class="g-tag">new project</span>
         <h3 class="pcard-t">${p.ghostCard?.title || p.fields?.name}</h3>
         ${p.ghostCard?.notes && html`<p class="pcard-d">${p.ghostCard.notes}</p>`}
         <div class="pcard-foot">${p.ghostCard?.deadline && html`<span class="mono">${relDay(p.ghostCard.deadline)}</span>`}<span class="grow"></span><${GhostActions} turn=${turn} p=${p} /></div>
@@ -81,15 +81,17 @@ export function ProjectView({ r }) {
         <span class="grow"></span>
         <div class="seg" role="tablist" aria-label="Layout"><button role="tab" aria-selected=${layout === "board"} class=${layout === "board" ? "on" : ""} onClick=${() => setLayout("board")}>Board</button><button role="tab" aria-selected=${layout === "list"} class=${layout === "list" ? "on" : ""} onClick=${() => setLayout("list")}>List</button></div>
         <button class="btn sm tivi-btn" onClick=${() => { openTivi(); send(`Break down the project "${p.name}" into phases and tasks with sensible due dates${p.deadline ? ` before ${p.deadline}` : ""}.`); }}><${Icon} name="tivi" size=${15} /> Break down with TIVI</button>
+        <span class="proj-acts">
         <button class=${`icon-btn ${p.pinned ? "on" : ""}`} aria-pressed=${!!p.pinned} aria-label=${p.pinned ? "Unpin project" : "Pin project"} onClick=${() => updateProject(p.id, { pinned: !p.pinned })}><${Icon} name="pin" /></button>
         <button class="icon-btn" aria-label="Delete project" onClick=${async () => { if (await confirmDialog({ title: `Delete “${p.name}”?`, body: "Its phases, tasks and references go with it. You'll have a few seconds to undo." })) { navigate("/projects"); deleteProject(p.id); } }}><${Icon} name="trash" /></button>
+        </span>
       </div>
     </header>
 
     <div class=${`phases ${layout}`}>
       ${(p.phases || []).map((ph, idx) => html`<${Phase} key=${ph.id} p=${p} ph=${ph} idx=${idx} items=${items} open=${open} ghosts=${phaseGhosts(ph, idx)} />`)}
-      ${orphanGhosts.length > 0 && html`<section class="phase ghost-phase"><header class="phase-h"><span class="g-tag">TIVI · New phase</span></header>${orphanGhosts.map(({ turn, p: g }) => html`<${GhostRow} key=${g.pid} turn=${turn} p=${g} />`)}</section>`}
-      ${phaseAdds.map(({ turn, p: g }) => html`<section key=${g.pid} class=${`phase ghost-phase ${g.isNew ? "condense" : ""}`} data-pid=${g.pid}><header class="phase-h"><span class="g-tag">TIVI · New phase</span><h3>${g.fields?.title}</h3><span class="grow"></span><${GhostActions} turn=${turn} p=${g} compact /></header></section>`)}
+      ${orphanGhosts.length > 0 && html`<section class="phase ghost-phase"><header class="phase-h"><span class="g-tag">new phase</span></header>${orphanGhosts.map(({ turn, p: g }) => html`<${GhostRow} key=${g.pid} turn=${turn} p=${g} />`)}</section>`}
+      ${phaseAdds.map(({ turn, p: g }) => html`<section key=${g.pid} class=${`phase ghost-phase ${g.isNew ? "condense" : ""}`} data-pid=${g.pid}><header class="phase-h"><span class="g-tag">new phase</span><h3>${g.fields?.title}</h3><span class="grow"></span><${GhostActions} turn=${turn} p=${g} compact /></header></section>`)}
       <${AddPhase} p=${p} />
     </div>
 

@@ -48,6 +48,10 @@
 
   /* Radius: 10px surfaces, pills on controls and tags */
   --radius: 10px;
+  /* Shape system (Apple: corners concentric with their container):
+     capsule = compact one-line controls <=32px and round icon buttons only;
+     10px = surfaces and regular buttons (concentric with 10px cards);
+     multi-line containers are rounded rectangles, never capsules. */
   --r-sm: 4px; --r-md: 8px; --r-lg: var(--radius); --r-xl: var(--radius); --r-2xl: 16px; --r-pill: 999px;
 
   /* Space: 4px scale */
@@ -151,8 +155,8 @@
   --tivi-ink: oklch(0.420 0.110 var(--tivi-h));
   --on-tivi: oklch(0.985 0.008 var(--base-h));
 
-  --ok: oklch(0.560 0.140 150);
-  --ok-ink: oklch(0.560 0.140 150);
+  --ok: oklch(0.500 0.140 150);
+  --ok-ink: oklch(0.500 0.140 150);
   --warn: oklch(0.600 0.140 70);
   --on-warn: oklch(0.200 0.030 80);
   --danger: oklch(0.560 0.190 25);

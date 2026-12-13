@@ -37,7 +37,7 @@ export function ActivityView() {
     <section class="heat-sec">
       <div class="sec-head"><h2>Last six months</h2><span class="grow"></span><button class="link-btn" aria-pressed=${asTable} onClick=${() => setAsTable(!asTable)}>${asTable ? "Show heatmap" : "Show as table"}</button></div>
       ${asTable ? html`<table class="tbl"><thead><tr><th scope="col">Week of</th><th scope="col">Completed</th></tr></thead><tbody>${weekRows.map((w) => html`<tr><td>${relDay(w.from)}</td><td class="mono">${w.n}</td></tr>`)}</tbody></table>`
-        : html`<div class="heat" role="img" aria-label=${`Completion heatmap. ${total} completed in total, ${week} this week.`}>
+        : html`<div class="heat" ref=${(el) => { if (el && !el.dataset.scrolled) { el.dataset.scrolled = "1"; requestAnimationFrame(() => { el.scrollLeft = el.scrollWidth; }); } }} role="img" aria-label=${`Completion heatmap. ${total} completed in total, ${week} this week.`}>
           <div class="heat-dow" aria-hidden="true">${["", "Mon", "", "Wed", "", "Fri", ""].map((d) => html`<span>${d}</span>`)}</div>
           <div class="heat-cols">${weeks.map((col, wi) => html`<div class="heat-col">
             ${wi % 4 === 0 ? html`<span class="heat-m" aria-hidden="true">${MONTHS[parse(col[0].k).getMonth()].slice(0, 3)}</span>` : html`<span class="heat-m" aria-hidden="true"></span>`}
@@ -47,7 +47,7 @@ export function ActivityView() {
         </div>`}
     </section>
     <section class="log-sec">
-      <div class="sec-head"><h2>TIVI history</h2><span class="hint">Everything TIVI proposed and what you decided.</span></div>
+      <div class="sec-head"><h2>history of <span class="keep-case">TIVI</span></h2><span class="hint">Everything TIVI proposed and what you decided.</span></div>
       ${log === null ? html`<div class="skel-lines" aria-hidden="true"><i></i><i></i><i></i></div>` : log.length === 0 ? html`<p class="hint">Nothing yet.</p>` : html`<ul class="log">
         ${log.slice(0, 40).map((e) => html`<li class=${`log-${e.event}`}><span class="mono muted">${relDay(ds(new Date(e.at)))} ${hhmm(e.at)}</span><span class="log-ev">${EV[e.event] || e.event}</span><span class="log-t">${e.label || (e.proposed ? `${e.proposed.length} proposed` : "") || e.error || ""}</span></li>`)}
       </ul>`}
