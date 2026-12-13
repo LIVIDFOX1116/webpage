@@ -26,7 +26,7 @@
 .tivi-empty { display: grid; gap: 16px; padding-top: 8px; }
 .tivi-hello { color: var(--n11); font-size: var(--t-md); line-height: 1.55; }
 .suggest { display: grid; gap: 8px; }
-.suggest-btn { display: grid; gap: 0; text-align: left; padding: 4px 12px; line-height: 1.35; border-radius: var(--r-lg); border: 1px solid var(--line-strong); background: var(--n1);
+.suggest-btn { display: grid; gap: 0; text-align: left; padding: 8px 12px; line-height: 1.3; border-radius: var(--r-lg); border: 1px solid var(--line-strong); background: var(--n1);
   transition: border-color var(--dur-2), background-color var(--dur-2), scale var(--dur-1); }
 .suggest-btn:hover { border-color: var(--tivi-line); background: var(--tivi-soft); }
 .suggest-btn:active { scale: var(--press-scale); }

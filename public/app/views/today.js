@@ -125,7 +125,7 @@ function DaySchedule({ rules, reminders, open }) {
   const ghostRem = open.filter(({ p }) => p.type === "create_reminder" && p.ghost?.date === t);
   const hours = []; for (let h = 7; h <= 23; h++) hours.push(h);
   // A node's title gets exactly the room it has: the well minus the time readout (pretext).
-  const fit = (text) => (fonts && bw ? clampLines(text, "400 12px Geist", bw - 72, 1) : text);
+  const fit = (text) => (fonts && bw ? clampLines(text, "400 12px Poppins", bw - 72, 1) : text);
   const freeTxt = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} m` : ""} free` : `${m} m free`);
   return html`<section class="sched" aria-label="Today's schedule">
     <div class="sched-head"><h2>the day</h2><span class="readout sched-now">${hhmm(now.getTime())}</span></div>
