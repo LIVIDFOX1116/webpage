@@ -30,7 +30,8 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+  // /api and the widget script (copied with a fresh key) always come from the server.
+  if (url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/widgets/")) return;
 
   if (req.mode === "navigate") {
     e.respondWith((async () => {
