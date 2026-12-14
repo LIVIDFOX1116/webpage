@@ -13,14 +13,40 @@ import { buildAliases } from "./tivi-protocol.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const TIVI_DIR = path.join(__dirname, "..", "tivi");
-const TIVI_FILES = ["SOUL.md", "IDENTITY.md", "USER.md"];
+/* TIVI's own files are shared by everyone; each account has its own folder
+   for what's personal: tivi/users/<account id>/USER.md (who they are) and
+   rules.local.json (their class times). tivi/users/ stays out of git. */
+const SHARED_FILES = ["SOUL.md", "IDENTITY.md"];
+const USERS_DIR = path.join(TIVI_DIR, "users");
+export const userDir = (userId) => path.join(USERS_DIR, String(userId || "").replace(/[^A-Za-z0-9-]/g, "") || "_none");
 
-export async function loadTiviIdentity() {
-  const parts = await Promise.all(TIVI_FILES.map(async (f) => {
-    try { return await fs.readFile(path.join(TIVI_DIR, f), "utf8"); }
-    catch { return `(${f} not found in ${TIVI_DIR})`; }
-  }));
-  return TIVI_FILES.map((f, i) => `===== ${f} =====\n${parts[i].trim()}`).join("\n\n");
+export async function loadTiviIdentity(userId) {
+  const read = async (file, fallback) => {
+    try { return (await fs.readFile(file, "utf8")).trim(); }
+    catch { return fallback; }
+  };
+  const shared = await Promise.all(SHARED_FILES.map((f) => read(path.join(TIVI_DIR, f), `(${f} not found)`)));
+  const user = await read(path.join(userDir(userId), "USER.md"), "(No profile for this person yet. Learn about them as you go and save what matters with MEMORY.)");
+  return [...SHARED_FILES.map((f, i) => `===== ${f} =====\n${shared[i]}`), `===== USER.md =====\n${user}`].join("\n\n");
+}
+
+/* One-time move: before per-account folders, USER.md and rules.local.json
+   sat in tivi/ itself and belonged to the first account. Move them into
+   that account's folder (never overwriting a file already there). */
+export async function migrateLegacyTiviFiles(db) {
+  const owner = Object.values(db.users || {}).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))[0];
+  if (!owner) return [];
+  const moved = [];
+  for (const f of ["USER.md", "rules.local.json"]) {
+    const from = path.join(TIVI_DIR, f), to = path.join(userDir(owner.id), f);
+    try { await fs.access(from); } catch { continue; }
+    try { await fs.access(to); continue; } catch { /* not there yet: move it */ }
+    await fs.mkdir(userDir(owner.id), { recursive: true });
+    await fs.rename(from, to);
+    moved.push(f);
+  }
+  if (moved.length) console.log(`Moved ${moved.join(" and ")} into ${owner.displayName || "the first account"}'s folder (tivi/users/${owner.id}/).`);
+  return moved;
 }
 
 /* Local (not UTC) date -- "today" should match the user's own calendar. */
@@ -101,7 +127,7 @@ export function buildContextSummary(userId, db, aliases) {
    stable part (identity files + rules, changes only when the .md files
    are edited) and send only the small live part fresh each message. */
 export async function buildTiviPromptParts(userId, db, aliases = buildAliases(userId, db), rules = null) {
-  const identity = await loadTiviIdentity();
+  const identity = await loadTiviIdentity(userId);
   const context = buildContextSummary(userId, db, aliases);
   const mem = (db.memory || {})[userId] || [];
   const memoryBlock = mem.length ? mem.slice(-40).map(m => `- ${m.text}`).join("\n") : "(no saved memories yet)";
@@ -181,10 +207,8 @@ export async function buildTiviSystemPrompt(userId, db) {
 /* Personal planning rules (first class per weekday, class blocks).
    tivi/rules.local.json holds the real values and stays out of git;
    rules.example.json is the fallback. */
-export async function loadTiviRules() {
-  for (const f of ["rules.local.json", "rules.example.json"]) {
-    try { return JSON.parse(await fs.readFile(path.join(TIVI_DIR, f), "utf8")); }
-    catch { /* missing or invalid: try the next file */ }
-  }
-  return { firstClass: {}, classBlocks: {} };
+export async function loadTiviRules(userId) {
+  // Each account's own class times; none (no example timetable) if they have no file.
+  try { return JSON.parse(await fs.readFile(path.join(userDir(userId), "rules.local.json"), "utf8")); }
+  catch { return { firstClass: {}, classBlocks: {} }; }
 }

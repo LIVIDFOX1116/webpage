@@ -67,7 +67,7 @@ export function registerWidgetRoutes(app, { requireAuth, authUser, readDb, withD
     let uid = userForWidgetKey(db, req.get("X-Widget-Key"));
     if (!uid) { const auth = await authUser(req); uid = auth && auth.user.id; }
     if (!uid) return res.status(401).json({ error: "This widget isn't linked. Copy a fresh widget script from Settings → Widgets." });
-    res.json(widgetSummary(db, uid, new Date(), await loadRules()));
+    res.json(widgetSummary(db, uid, new Date(), await loadRules(uid)));
   });
   app.get("/api/widget/key", requireAuth, async (req, res) => {
     const db = await readDb();

@@ -21,7 +21,7 @@ import * as anthropicProvider from "./providers/anthropic.js";
 import * as openaiProvider from "./providers/openai.js";
 import * as lmstudioProvider from "./providers/lmstudio.js";
 import * as mockProvider from "./providers/mock.js";
-import { buildTiviPromptParts, loadTiviIdentity, loadTiviRules } from "./tivi.js";
+import { buildTiviPromptParts, loadTiviIdentity, loadTiviRules, migrateLegacyTiviFiles } from "./tivi.js";
 import { registerTiviRoutes } from "./tivi-routes.js";
 import { encryptSecret, decryptSecret, keyHint } from "./secrets.js";
 import { validateAttachments, addPdfText } from "./attachments.js";
@@ -367,14 +367,14 @@ app.put("/api/notes", requireAuth, async (req, res) => {
 
 /* Raw identity files, for the MCP server / export. */
 app.get("/api/tivi", requireAuth, async (req, res) => {
-  res.json({ identity: await loadTiviIdentity() });
+  res.json({ identity: await loadTiviIdentity(req.user.id) });
 });
 
 /* Personal planning rules (first class per weekday, class blocks) used by
    the client to check TIVI's proposed actions. tivi/rules.local.json holds
    the real values and stays out of git; rules.example.json is the fallback. */
 app.get("/api/tivi/rules", requireAuth, async (req, res) => {
-  res.json(effectiveRules(await readDb(), req.user.id, await loadTiviRules()));
+  res.json(effectiveRules(await readDb(), req.user.id, await loadTiviRules(req.user.id)));
 });
 
 /* Streaming turns, per-proposal review, checkpoints and undo (server/tivi-routes.js). */
@@ -610,7 +610,7 @@ app.post("/api/push/test", requireAuth, async (req, res) => {
 
 /* ─── TIMETABLE: your classes per weekday (Settings → Classes; TIVI uses set_classes) ─── */
 app.get("/api/timetable", requireAuth, async (req, res) => {
-  const r = effectiveRules(await readDb(), req.user.id, await loadTiviRules());
+  const r = effectiveRules(await readDb(), req.user.id, await loadTiviRules(req.user.id));
   res.json({ classes: r.classes, source: r.source });
 });
 app.put("/api/timetable/:day", requireAuth, async (req, res) => {
@@ -678,7 +678,9 @@ process.on("unhandledRejection", (err) => {
   console.error("Request failed:", err && err.message ? err.message : err);
 });
 
-runMigrations().then(() => {
+runMigrations().then(async () => {
+  // Personal TIVI files live in a folder per account (tivi/users/<id>/).
+  try { await migrateLegacyTiviFiles(await readDb()); } catch (e) { console.error("Couldn't move the TIVI files:", e.message); }
   startNotifier({ readDb, withDb });
   app.listen(PORT, () => {
     console.log(`TIMELINE running at http://localhost:${PORT}`);

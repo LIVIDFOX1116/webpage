@@ -87,7 +87,7 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
 
       if (providerName !== "anthropic" && attachments.some(a => a.kind === "pdf")) await addPdfText(attachments);
       const aliases = buildAliases(u, db);
-      const rules = effectiveRules(db, u, await loadTiviRules());
+      const rules = effectiveRules(db, u, await loadTiviRules(u));
       const { stable, live } = await buildTiviPromptParts(u, db, aliases, rules);
       let messages = [...(Array.isArray(body.history) ? body.history : []), { role: "user", content: message }]
         .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
