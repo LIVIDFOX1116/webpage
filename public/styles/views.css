@@ -279,3 +279,8 @@
 @media (max-width: 899px) { :root { --t-md: 1rem; --t-sm: 0.875rem; } }
 /* The priority flag sits inline before a chip's title, not on its own line. */
 .chip .ic { display: inline-block; vertical-align: -1px; margin-right: 4px; color: var(--a10); }
+
+/* Widgets section: numbered setup steps, and a pair of buttons in a row */
+.steps { margin: 4px 0 12px; padding-left: 20px; list-style: decimal; display: grid; gap: 4px; color: var(--n11); font-size: var(--t-sm); max-width: 60ch; }
+.row-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.set-card .set-hint code { font-family: var(--mono); font-size: 0.95em; color: var(--n11); overflow-wrap: anywhere; }

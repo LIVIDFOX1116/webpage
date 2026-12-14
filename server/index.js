@@ -27,6 +27,7 @@ import { encryptSecret, decryptSecret, keyHint } from "./secrets.js";
 import { validateAttachments, addPdfText } from "./attachments.js";
 import { vapidKeys, validSubscription, sendPush } from "./push.js";
 import { startNotifier, notifyPrefs } from "./notify.js";
+import { registerWidgetRoutes } from "./widget.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
@@ -605,6 +606,9 @@ app.post("/api/push/test", requireAuth, async (req, res) => {
   if (!results.some((r) => r.ok)) return res.status(502).json({ error: `The push service refused it (${results.map((r) => r.status).join(", ")}).` });
   res.json({ ok: true });
 });
+
+/* ─── WIDGETS: today at a glance (iPhone via Scriptable, desktop window) ─── */
+registerWidgetRoutes(app, { requireAuth, authUser, readDb, withDb });
 
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 

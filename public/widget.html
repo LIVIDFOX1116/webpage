@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timeline widget</title>
+  <meta name="description" content="Today at a glance from Timeline: what is due, what is overdue and your next reminder.">
+  <meta name="theme-color" content="#060511">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <!-- Desktop widget: today at a glance, in a small window of its own.
+       Opened by scripts/desktop-widget.ps1. Uses this browser's sign-in. -->
+  <style>
+    /* Hallmark · shape: app widget · genre: atmospheric · theme: Lumen (night drop, same tokens as the app) · type: Sevillana wordmark + Roboto Condensed + Geist Mono readouts · signature: the aurora glow from the app icon */
+    @font-face { font-family: "Roboto Condensed"; src: url("/fonts/RobotoCondensed-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+    @font-face { font-family: "Sevillana"; src: url("/fonts/Sevillana-latin.woff2") format("woff2"); font-display: swap; }
+    @font-face { font-family: "Geist Mono"; src: url("/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+    :root {
+      color-scheme: dark;
+      --glow: #504994; --paper: #0d0b19; --deep: #060511; --hover: rgb(255 255 255 / 0.06);
+      --ink: #ebeaf2; --soft: #a9a7b8; --faint: #8a889c; --now: #abb1ff; --warn: #f0c46c; --line: #2a2838;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: clip; }
+    body {
+      font: 400 15px/1.35 "Roboto Condensed", system-ui, sans-serif; color: var(--ink);
+      background: radial-gradient(120% 70% at 50% -10%, var(--glow) 0%, var(--paper) 55%, var(--deep) 100%) fixed;
+      display: flex; flex-direction: column; padding: 16px 20px 12px; user-select: none;
+    }
+    header { display: flex; align-items: baseline; gap: 8px; }
+    h1 { font: 400 1.75rem/1 "Sevillana", serif; margin: 0; text-wrap: balance; }
+    .date { margin-left: auto; font: 500 0.8rem/1 "Geist Mono", monospace; color: var(--soft); }
+    .sum { margin: 12px 0 8px; font-weight: 600; color: var(--now); }
+    .sum.late { color: var(--warn); }
+    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; overflow: hidden; }
+    li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; margin: 0 -8px; border-radius: 8px; cursor: pointer; min-width: 0; }
+    li:hover { background: var(--hover); }
+    li:active { background: var(--line); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--soft); flex: none; }
+    li.late .dot { border-color: var(--warn); background: var(--warn); }
+    li.high .t { font-weight: 600; }
+    .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .p { color: var(--faint); font-size: 0.8rem; white-space: nowrap; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+    .flag { color: var(--now); font-size: 0.8rem; }
+    .more { color: var(--faint); font-size: 0.8rem; margin-top: 4px; }
+    .grow { flex: 1; }
+    .rem { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .rem b { font: 500 0.85rem/1.5 "Geist Mono", monospace; color: var(--now); }
+    footer { display: flex; justify-content: space-between; margin-top: 8px; color: var(--faint); font-size: 0.75rem; }
+    button, a { font: inherit; color: var(--soft); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+    button:hover, a:hover { color: var(--ink); }
+    button:active, a:active { color: var(--now); }
+    button:disabled { opacity: 0.5; cursor: default; }
+    :focus-visible { outline: 2px solid var(--now); outline-offset: 2px; border-radius: 4px; }
+    .empty { color: var(--soft); margin-top: 12px; }
+    @media (prefers-reduced-motion: no-preference) { ul { transition: opacity 200ms; } }
+  </style>
+</head>
+<body>
+  <header><h1>Timeline</h1><span class="date" id="date"></span></header>
+  <div id="body" class="grow"></div>
+  <footer><span id="status">Loading…</span><button id="open" type="button">Open Timeline</button></footer>
+<script>
+(() => {
+  const CACHE = "tl_widget_cache";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
+  const openApp = (path = "/today") => window.open(path, "timeline-app");
+  $("open").onclick = () => openApp();
+
+  function render(d, note) {
+    $("date").textContent = new Date(d.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    const c = d.counts;
+    const sum = c.today || c.overdue
+      ? [c.today && `${c.today} due today`, c.overdue && `${c.overdue} overdue`].filter(Boolean).join(" · ")
+      : c.doneToday ? `All clear · ${c.doneToday} done today` : "Nothing due today";
+    const rows = [...d.today.map((i) => ({ ...i, late: false })), ...d.overdue.map((i) => ({ ...i, late: true }))];
+    const fit = Math.max(2, Math.floor((innerHeight - 190) / 33));
+    const shown = rows.slice(0, fit);
+    $("body").innerHTML = `
+      <div class="sum ${c.overdue ? "late" : ""}">${esc(sum)}</div>
+      ${shown.length ? `<ul>${shown.map((i) => `<li tabindex="0" class="${i.late ? "late" : ""} ${i.priority === "high" ? "high" : ""}" title="${esc(i.title)}${i.late ? " (overdue)" : ""}">
+        <span class="dot"></span><span class="t">${esc(i.title)}</span>${i.priority === "high" ? '<span class="flag" aria-label="High priority">⚑</span>' : ""}${i.project ? `<span class="p">${esc(i.project)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+      ${rows.length > shown.length ? `<div class="more">+${rows.length - shown.length} more</div>` : ""}`;
+    document.querySelectorAll("li").forEach((li) => { li.onclick = () => openApp(); li.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openApp(); } }; });
+    const old = document.querySelector(".rem"); if (old) old.remove();
+    if (d.nextReminder) $("body").insertAdjacentHTML("afterend", `<div class="rem"><b>${hhmm(d.nextReminder.at)}</b><span class="t">${esc(d.nextReminder.text)}</span></div>`);
+    $("status").textContent = note || `Updated ${hhmm(d.updatedAt)}`;
+  }
+
+  async function refresh() {
+    const token = localStorage.getItem("timeline_token");
+    try {
+      const res = await fetch("/api/widget/today", { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store" });
+      if (res.status === 401) {
+        $("body").innerHTML = `<p class="empty">Sign in to Timeline in this window to see your day here.</p><p><a href="/login" id="signin">Sign in</a></p>`;
+        $("signin").onclick = () => sessionStorage.setItem("tl_after_login", "/widget.html");
+        $("status").textContent = "Not signed in";
+        return;
+      }
+      const d = await res.json();
+      localStorage.setItem(CACHE, JSON.stringify(d));
+      render(d);
+    } catch {
+      const d = JSON.parse(localStorage.getItem(CACHE) || "null");
+      if (d) render(d, `Offline · last ${hhmm(d.updatedAt)}`);
+      else { $("body").innerHTML = `<p class="empty">Can't reach Timeline. Is the server running?</p>`; $("status").textContent = "Offline"; }
+    }
+  }
+  refresh();
+  setInterval(refresh, 60000);
+  addEventListener("focus", refresh);
+  addEventListener("resize", () => { const d = JSON.parse(localStorage.getItem(CACHE) || "null"); if (d) render(d); });
+})();
+</script>
+</body>
+</html>

@@ -24,6 +24,9 @@ function App() {
   const boot = async () => {
     const session = getToken() ? await loadSession() : false;
     if (!session) { setPhase("auth"); if (r.name !== "login" && r.name !== "signup") navigate("/login", { replace: true }); return; }
+    // Signed in from the desktop widget window: go back to it.
+    const after = sessionStorage.getItem("tl_after_login");
+    if (after === "/widget.html" && session === true) { sessionStorage.removeItem("tl_after_login"); location.replace(after); return; }
     applyLook();
     await loadAll();
     setPhase("ready");

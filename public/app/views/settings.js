@@ -13,13 +13,14 @@ const SECTIONS = [
   { id: "appearance", label: "Appearance", icon: "eye" },
   { id: "tivi", label: "TIVI", icon: "tivi" },
   { id: "reminders", label: "Reminders", icon: "bell" },
+  { id: "widgets", label: "Widgets", icon: "widget" },
   { id: "data", label: "Data", icon: "download" },
   { id: "account", label: "Account", icon: "settings" },
 ];
 
 export function SettingsView({ r }) {
   const sec = SECTIONS.find((s) => s.id === r.sub) ? r.sub : "appearance";
-  const Sec = { appearance: Appearance, tivi: Tivi, reminders: Reminders, data: Data, account: Account }[sec];
+  const Sec = { appearance: Appearance, tivi: Tivi, reminders: Reminders, widgets: Widgets, data: Data, account: Account }[sec];
   return html`<div class="settings">
     <header class="page-head"><div><h1>Settings</h1></div></header>
     <div class="set-grid">
@@ -27,6 +28,62 @@ export function SettingsView({ r }) {
       <div class="set-body"><${Sec} /></div>
     </div>
   </div>`;
+}
+
+/* Widgets: an iPhone widget (Scriptable) and a desktop widget window. */
+function Widgets() {
+  const [key, setKey] = useState(null); // { exists, createdAt }
+  const [busy, setBusy] = useState(false);
+  const load = async () => { const r = await get("/api/widget/key"); if (r.ok) setKey(r.data); };
+  useEffect(() => { load(); }, []);
+  // The iPhone reaches the PC through Tailscale, so the script uses the https address it was opened from
+  // (or, from localhost, the Tailscale name the user types in once).
+  const serverUrl = () => (location.protocol === "https:" ? location.origin : null);
+  const [addr, setAddr] = useState(() => serverUrl() || localStorage.getItem("tl_phone_addr") || "");
+  const copyScript = async () => {
+    const server = addr.trim().replace(/\/+$/, "");
+    if (!/^https:\/\/[^\s/]+$/.test(server)) { toast("Enter the https address your iPhone opens Timeline at.", { tone: "warn" }); return; }
+    localStorage.setItem("tl_phone_addr", server);
+    if (key?.exists && !(await confirmDialog({ title: "Make a new widget key?", body: "The widget script you copied before will stop working until you paste the new one.", ok: "New key", tone: "accent" }))) return;
+    setBusy(true);
+    try {
+      const [k, src] = await Promise.all([post("/api/widget/key"), fetch("/widgets/scriptable.js", { cache: "no-store" }).then((r) => r.text())]);
+      if (!k.ok) throw new Error(k.data.error || "Couldn't make a key.");
+      await navigator.clipboard.writeText(src.replace("__SERVER__", server).replace("__KEY__", k.data.key));
+      toast("Widget script copied. Paste it into a new Scriptable script.", { tone: "ok", ms: 6000 });
+      load();
+    } catch (e) { toast(e.message || "Couldn't copy the script.", { tone: "warn" }); }
+    setBusy(false);
+  };
+  const revoke = async () => {
+    if (!(await confirmDialog({ title: "Turn off the iPhone widget?", body: "It will stop updating until you copy a new script.", ok: "Turn off" }))) return;
+    await del("/api/widget/key"); load(); toast("Widget key removed.", { tone: "ok" });
+  };
+  return html`<section class="set-card">
+    <h2>Widgets</h2>
+    <p class="set-intro">Today at a glance outside the app: what's due, what's overdue and your next reminder. Widgets only read; they can't change anything.</p>
+    <h3 class="set-sub">iPhone</h3>
+    <ol class="steps">
+      <li>Install <b>Scriptable</b> from the App Store (free).</li>
+      <li>Copy the widget script below, open Scriptable, tap <b>+</b>, paste, and name it Timeline.</li>
+      <li>On your Home Screen, add a <b>Scriptable</b> widget (small, medium or large), then edit it and choose <b>Timeline</b> as the script.</li>
+    </ol>
+    ${!serverUrl() && html`<${Row} label="iPhone address" hint="The https address your iPhone opens Timeline at (your Tailscale address).">
+      <input value=${addr} onInput=${(e) => setAddr(e.target.value)} placeholder="https://your-pc.tailnet.ts.net" aria-label="iPhone address" inputmode="url" autocomplete="off" />
+    <//>`}
+    <${Row} label="Widget key" hint=${key?.exists ? `Active since ${relDay(ds(new Date(key.createdAt))).replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase())}. Read-only: it can only see this summary.` : "None yet. Copying the script makes one."}>
+      <div class="row-btns">
+        <button class="btn sm" disabled=${busy} onClick=${copyScript}><${Icon} name="widget" size=${15} /> ${key?.exists ? "Copy with a new key" : "Copy iPhone widget script"}</button>
+        ${key?.exists && html`<button class="btn sm ghost" onClick=${revoke}>Turn off</button>`}
+      </div>
+    <//>
+    <p class="set-hint">The widget updates about every 15 minutes while your phone can reach your PC (Tailscale on, Timeline running). Otherwise it shows the last update. Tapping it opens Timeline in Safari, since iPhone widgets can't open Home Screen web apps.</p>
+    <h3 class="set-sub">Desktop</h3>
+    <${Row} label="Desktop widget" hint="A small window at the top-right of your screen that refreshes every minute.">
+      <button class="btn sm ghost" onClick=${() => window.open("/widget.html", "timeline-widget", "popup,width=340,height=460")}><${Icon} name="external" size=${15} /> Open</button>
+    <//>
+    <p class="set-hint">For a window without browser bars that can stay on top, run <code>powershell -File scripts\\desktop-widget.ps1 -OnTop</code> in the Timeline folder.</p>
+  </section>`;
 }
 
 function Row({ label, hint, children }) {
