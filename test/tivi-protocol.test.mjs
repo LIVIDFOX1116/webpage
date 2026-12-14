@@ -179,6 +179,23 @@ test("a made-up id for the one new project in this reply finds that project", ()
   assert.equal(validateProposal({ type: "create_task", projectId: "p_new_X", title: "Y", why: "x" }, c, { pid: "n4" }).ok, false);
 });
 
+test("tasks that forget their project use the one this reply was working on; title from 'text'", () => {
+  const db = fixture();
+  const c = ctxFor(db);
+  const ph = validateProposal({ type: "add_phase", projectId: "p1", title: "Phase 2: Implementation", why: "x" }, c, { pid: "a" });
+  assert.ok(ph.ok, ph.reason);
+  // exactly what qwen3.5-4b sent: no projectId, title in "text", stray fields
+  const t = validateProposal({ type: "create_task", why: "Build core kernel", due: "2030-01-02", priority: "high", text: "Implement CUDA kernel (4h)", day: "Thu", classes: [] }, c, { pid: "b" });
+  assert.ok(t.ok, t.reason);
+  assert.equal(t.proposal.projectId, db.projects.u[0].id);
+  assert.equal(t.proposal.fields.title, "Implement CUDA kernel (4h)");
+  // with nothing to go on, it still refuses
+  assert.equal(validateProposal({ type: "create_task", title: "Orphan", why: "x" }, ctxFor(db), { pid: "c" }).ok, false);
+  // the page the user is on counts too
+  const v = validateProposal({ type: "create_task", title: "From the page", why: "x" }, { ...ctxFor(db), viewProject: "p1" }, { pid: "d" });
+  assert.ok(v.ok, v.reason);
+});
+
 test("apply then undo restores every touched entity exactly", () => {
   const db = fixture();
   const before = structuredClone(db);

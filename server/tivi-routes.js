@@ -122,7 +122,7 @@ They are looking at the project ${alias} "${pr.name}". "This project", "here" or
         .slice(-20);
       while (messages.length && messages[0].role !== "user") messages.shift();
 
-      const ctx = { db, userId: u, aliases, rules, now: new Date(), pendingProjects: new Map(), proposalsByPid: new Map() };
+      const ctx = { db, userId: u, aliases, rules, now: new Date(), viewProject: view && view.name === "project" ? (aliases.byId[view.id] || null) : null, pendingProjects: new Map(), proposalsByPid: new Map() };
       const proposals = [];
       const plan = [];
       let say = "", textStarted = false, reasoningStarted = false, memory = null, dropped = 0, seq = 0;

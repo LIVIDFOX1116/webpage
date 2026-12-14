@@ -327,6 +327,8 @@ export function normalizeProposal(raw) {
   }
   if (o.new_title && !o.legacyTitle) o.title = o.new_title;
   if (o.type === "create_task" && o.phase && !o.phaseId) o.phaseTitle = o.phase;
+  // Small models put a new item's title in "text" (the note/reminder field).
+  if (/^create_(task|work)$/.test(o.type) && !str(o.title) && str(o.text)) o.title = o.text;
   return o;
 }
 
@@ -411,6 +413,8 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
   const { db, userId: u, rules } = ctx;
   // A change to an existing item must say which one.
   if (/^(update|complete|delete)_/.test(o.type) && !str(o.id) && !str(o.title) && !str(o.task)) return { ok: false, reason: "TIVI didn't say which item to change." };
+  // No project named: the project this reply was already working on, or the page the user is on.
+  if (/^(create_task|add_phase|add_reference)$/.test(o.type) && !str(o.projectId)) o.projectId = ctx.turnProject || ctx.viewProject || "";
   if (/^(create_task|add_phase|add_reference)$/.test(o.type) && !str(o.projectId)) return { ok: false, reason: "TIVI didn't say which project to add this to." };
   const now = ctx.now || new Date();
   const today = ymd(now);
@@ -529,6 +533,8 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
         if (prop) projectName = prop.fields.name;
       }
       p.projectName = projectName;
+      // Later items in this reply that forget the project mean this one.
+      if (!nested) ctx.turnProject = p.projectId ? (ctx.aliases?.byId?.[p.projectId] || str(ref, 200)) : str(ref, 200);
       if (o.type === "add_phase") {
         const title = str(o.title || o.name);
         if (!title) return fail("A new phase needs a title.");
