@@ -13,6 +13,7 @@
    PROPOSAL_DROPPED). Each turn's proposals are stored server-side, so what
    gets applied is exactly what was shown, never something the client sent.
 ════════════════════════════════════════ */
+import { expandPlan } from "./planner.js";
 import { effectiveRules } from "./timetable.js";
 import { newId } from "./auth.js";
 import { buildTiviPromptParts, loadTiviRules } from "./tivi.js";
@@ -20,6 +21,18 @@ import {
   buildAliases, createLineParser, createThinkSplitter, validateProposal,
   applyProposal, makeRecorder, restoreEntries, afterImages, changedSince, MAX_PROPOSALS,
 } from "./tivi-protocol.js";
+const MAX_PLAN = 32; // a project plan may add up to this many drafts (phases + tasks)
+
+/* Planning a project (not "plan my day"): TIVI must answer with plan_project,
+   so the planner sets the dates. Asked from a project page, with files
+   attached, or in words like "break down", "requirements", "brief". */
+export function isPlanningRequest(message, attachments = [], view = null) {
+  const m = String(message || "");
+  if (/\bplan (?:my |the |out )?(?:day|today|tonight|evening|morning|tomorrow|week|weekend)\b/i.test(m)) return false;
+  const planWords = /\b(?:plan|planning|break(?:\s+(?:it|this|them|that))?\s+down|breakdown|requirements?|brief|syllabus|rubric|milestones?|roadmap|deliverables?|tasks?\s+(?:for|under|in))\b/i.test(m);
+  const projecty = /\b(?:project|assignment|course|thesis|report|coursework|lab|processing)\b/i.test(m) || (view && view.name === "project") || (attachments && attachments.length > 0);
+  return planWords && !!projecty;
+}
 
 const KEEP_TURNS = 30, KEEP_BATCHES = 60, KEEP_LOG = 2000;
 
@@ -101,7 +114,10 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
 ===== WHERE THE USER IS =====
 They are looking at the project ${alias} "${pr.name}". "This project", "here" or tasks without a named project mean ${alias}: use projectId "${alias}", don't create a new project.`;
       }
-      let messages = [...(Array.isArray(body.history) ? body.history : []), { role: "user", content: message }]
+      // Planning a project: answer with one plan_project, so the planner sets the dates.
+      const planMode = isPlanningRequest(message, attachments, view);
+      if (planMode) live += `\n\n===== PLANNING MODE =====\nThe user wants a project planned. Reply with ONE plan_project: every requirement and deliverable as tasks in working order, each with an honest hours estimate, no dates on tasks (the app schedules them around their classes and pace). Every dated event in the brief before the deadline (demo, check-in, presentation, draft due) MUST go in "milestones" with its date. If the deadline or deliverables are unknown, ask at most 2 short questions instead and propose nothing.`;
+      let messages =[...(Array.isArray(body.history) ? body.history : []), { role: "user", content: message }]
         .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
         .slice(-20);
       while (messages.length && messages[0].role !== "user") messages.shift();
@@ -113,8 +129,20 @@ They are looking at the project ${alias} "${pr.name}". "This project", "here" or
       const noops = []; // changes that set values already there: quiet unless nothing else was proposed
       const dropReasons = []; // kept in TIVI's log, so a dropped change can be explained later
 
-      const addProposal = (raw) => {
-        if (proposals.length >= MAX_PROPOSALS) { dropped++; send("PROPOSAL_DROPPED", { reason: `TIVI proposed more than ${MAX_PROPOSALS} changes. Ask for the rest after reviewing these.` }); return; }
+      // A project plan: TIVI gives the tasks and effort, the planner gives the dates
+      // (see planner.js), and each piece becomes an ordinary draft below.
+      const planNotes = [];
+      let planned = 0;
+      const addPlan = (raw) => {
+        send("STATUS", { text: "Scheduling the plan around your classes…", phase: "proposing" });
+        const exp = expandPlan(raw, { db, userId: u, aliases, rules, user: req.user, now: ctx.now, viewProjectId: view && view.name === "project" ? view.id : null });
+        if (exp.error) { dropped++; dropReasons.push(exp.error); send("PROPOSAL_DROPPED", { reason: exp.error }); return; }
+        planNotes.push(exp.summary);
+        for (const p of exp.proposals) addProposal(p, { fromPlan: true });
+      };
+      const addProposal = (raw, { fromPlan = false } = {}) => {
+        if (raw && raw.type === "plan_project") return addPlan(raw);
+        if (fromPlan ? ++planned > MAX_PLAN : proposals.length - planned >= MAX_PROPOSALS) { dropped++; send("PROPOSAL_DROPPED", { reason: `TIVI proposed more than ${MAX_PROPOSALS} changes. Ask for the rest after reviewing these.` }); return; }
         if (raw && raw.invalid) { dropped++; send("PROPOSAL_DROPPED", { reason: "TIVI wrote a change I couldn't read." }); return; }
         const pid = `q${++seq}`;
         const v = validateProposal(raw, ctx, { pid });
@@ -154,13 +182,20 @@ They are looking at the project ${alias} "${pr.name}". "This project", "here" or
 
       const result = await (provider.stream
         ? provider.stream(
-            { ...(await providerCreds(providerName, req.user)), model: prefs.aiModel, systemPrompt: `${stable}\n\n${live}`, systemParts: { stable, live }, messages, attachments, structured: { aliases, ...dateHelp(rules) } },
+            { ...(await providerCreds(providerName, req.user)), model: prefs.aiModel, systemPrompt: `${stable}\n\n${live}`, systemParts: { stable, live }, messages, attachments, structured: { aliases, ...dateHelp(rules), planOnly: planMode } },
             { onText: (d) => splitter.push(d), onReasoning: (r) => splitter.push(`<think>${r}</think>`), signal: ctrl.signal },
           )
         : provider.chat({ ...(await providerCreds(providerName, req.user)), model: prefs.aiModel, systemPrompt: `${stable}\n\n${live}`, systemParts: { stable, live }, messages, attachments })
             .then(r => { if (r.text) splitter.push(r.text); return r; }));
       splitter.end();
       parser.end();
+      // The planner's own summary (pace, last due date, warnings), after TIVI's words.
+      if (planNotes.length) {
+        const extra = (say.trim() ? "\n\n" : "") + planNotes.join("\n\n");
+        if (!textStarted) { textStarted = true; send("TEXT_MESSAGE_START", { messageId: turnId }); }
+        say += extra;
+        send("TEXT_MESSAGE_CONTENT", { messageId: turnId, delta: extra });
+      }
       if (textStarted) send("TEXT_MESSAGE_END", { messageId: turnId });
       plan.forEach(s => { s.status = result.aborted ? (s.status === "completed" ? "completed" : "canceled") : "completed"; });
       if (plan.length) send("STATE_SNAPSHOT", { plan });

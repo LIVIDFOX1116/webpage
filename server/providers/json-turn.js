@@ -69,7 +69,7 @@ function changeSchema({ ids, phaseIds, projectIds }) {
 }
 
 /** The per-turn schema. `aliases` comes from buildAliases(). */
-export function turnSchema(aliases) {
+export function turnSchema(aliases, { planOnly = false } = {}) {
   const all = Object.keys(aliases?.byAlias || {});
   const ids = all.filter((a) => /^(w|p|ph|t)\d+$/.test(a));
   const phaseIds = all.filter((a) => /^ph\d+$/.test(a));
@@ -88,11 +88,39 @@ export function turnSchema(aliases) {
     required: ["type", "question", "choices"],
     additionalProperties: false,
   };
+  // A whole project plan in one go: tasks in order with effort; the app picks the dates.
+  const planProject = {
+    type: "object",
+    properties: {
+      type: { type: "string", enum: ["plan_project"] },
+      ...(projectIds.length ? { projectId: { type: "string", enum: projectIds } } : {}),
+      name: { type: "string", maxLength: 120 },
+      deadline: { type: "string", pattern: DATE },
+      description: { type: "string", maxLength: 300 },
+      milestones: { type: "array", maxItems: 3, items: { type: "object", properties: { title: { type: "string", maxLength: 100 }, date: { type: "string", pattern: DATE } }, required: ["title", "date"], additionalProperties: false } },
+      phases: {
+        type: "array", minItems: 1, maxItems: 6,
+        items: {
+          type: "object",
+          properties: {
+            title: { type: "string", maxLength: 80 },
+            tasks: { type: "array", minItems: 1, maxItems: 8, items: { type: "object", properties: { title: { type: "string", maxLength: 140 }, hours: { type: "number" }, priority: { type: "string", enum: ["low", "med", "high"] } }, required: ["title", "hours"], additionalProperties: false } },
+          },
+          required: ["title", "tasks"], additionalProperties: false,
+        },
+      },
+      assumptions: { type: "array", maxItems: 3, items: { type: "string", maxLength: 160 } },
+      why: { type: "string", maxLength: 200 },
+    },
+    required: ["type", "deadline", "phases", "why"],
+    additionalProperties: false,
+  };
   return {
     type: "object",
     properties: {
       steps: { type: "array", maxItems: 5, items: { type: "string", maxLength: 160 } },
-      proposals: { type: "array", maxItems: 10, items: { anyOf: [change, askChoice] } },
+      // Planning a project: only a plan (or nothing, when asking questions first).
+      proposals: planOnly ? { type: "array", maxItems: 1, items: planProject } : { type: "array", maxItems: 10, items: { anyOf: [change, askChoice, planProject] } },
       say: { type: "string", maxLength: 1200 },
       memory: { type: "string", maxLength: 300 },
     },
@@ -102,7 +130,7 @@ export function turnSchema(aliases) {
 }
 
 /** Appended to the system prompt in structured mode: same content, JSON shape. */
-export const jsonProtocolNote = ({ today, week = [], classesToday } = {}) => `
+export const jsonProtocolNote = ({ today, week = [], classesToday, planOnly } = {}) => `
 
 ===== OUTPUT FORMAT (structured) =====
 This server enforces a JSON reply instead of tagged lines. Same rules, mapped like this:
@@ -111,6 +139,8 @@ This server enforces a JSON reply instead of tagged lines. Same rules, mapped li
 - "say": written after the proposals: 1-2 short sentences for the user that sum up only the proposals above (or answer the question). Never mention a change you did not propose. Markdown allowed.
 - "memory": the MEMORY text, only when you learned something durable; otherwise leave it out.
 - create_task: "phase" is the phase's id (ph4) for an existing phase of that project, or the exact title of a phase you add in this reply.
+- To plan or break down a whole project (from the user's details, files or photos), propose ONE plan_project instead of many create_task: every deliverable and requirement becomes tasks, phases in working order, tasks in the order they must happen, each with an honest "hours" estimate (0.5–8; split bigger work). Put NO dates on tasks: the app schedules them around the user's classes and pace. Set "deadline" to the real final deadline; fixed dates from the brief (demos, check-ins) go in "milestones". Use projectId for an existing project, or "name" for a new one.
+${planOnly ? "- THIS TURN IS PROJECT PLANNING: \"proposals\" may only hold one plan_project (or nothing, if you must ask first).\n" : ""}- Before planning, if the deadline or what must be delivered is unknown, ask at most 2 short questions in "say" and leave "proposals" empty. Otherwise plan, and list any guesses in "assumptions".
 Target existing items only by their short id from the LIVE TIMELINE DATA. Never invent an id.
 In "say" and "steps", name items by their title. Never show an id (w3, t17) to the user.
 Don't propose a change that sets a field to the value it already has.

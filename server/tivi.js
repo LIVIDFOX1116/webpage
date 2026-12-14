@@ -171,6 +171,7 @@ PROPOSE types (fields in [] are optional; dates YYYY-MM-DD; priority low|med|hig
 {"type":"create_note","text":"…","why":"…"}
 {"type":"create_reminder","text":"…","at":"YYYY-MM-DDTHH:MM","why":"…"}   (local time)
 {"type":"set_classes","day":"Mon","classes":[{"from":"08:00","to":"09:00","name":"…",["room":"…"]}, …],"why":"…"}   (one weekday's whole timetable; [] = no classes that day. When the user tells you their classes or timetable, propose one set_classes per weekday they mention, with each class as its own entry and its real name.)
+{"type":"plan_project",["projectId":"p2" or "name":"<new project>"],"deadline":"YYYY-MM-DD",["milestones":[{"title":"…","date":"YYYY-MM-DD"}]],"phases":[{"title":"…","tasks":[{"title":"…","hours":2}, …]}, …],["assumptions":["…"]],"why":"…"}   (to plan or break down a whole project from the user's details, files or photos: tasks in working order with honest hour estimates and NO dates — the app schedules them around the user's classes and pace. If the deadline or deliverables are unknown, ask at most 2 short questions first and propose nothing.)
 {"type":"ask_choice","question":"…","choices":[{"label":"…","proposal":{…one of the above…}}, …]}   (2-3 options, when you're unsure which the user wants)
 For a project you are creating in this same reply, use its name as projectId.
 "why" is one short reason the user sees on demand. Deletes, moving 🚩 flagged items and changing a project deadline always wait for the user's explicit OK, so propose them only when they help.

@@ -119,7 +119,7 @@ export async function stream({ model, systemPrompt, messages, baseUrl, attachmen
   // streamed JSON is turned back into the line protocol before it reaches onText.
   let json = structured && STRUCTURED ? {
     prompt: systemPrompt + jsonProtocolNote(structured),
-    format: { type: "json_schema", json_schema: { name: "tivi_turn", strict: true, schema: turnSchema(structured.aliases) } },
+    format: { type: "json_schema", json_schema: { name: "tivi_turn", strict: true, schema: turnSchema(structured.aliases, { planOnly: !!structured.planOnly }) } },
   } : null;
   const t0 = Date.now();
   const request = () => fetch(`${base}/chat/completions`, {
