@@ -152,6 +152,33 @@ test("set_classes: TIVI can set a weekday's named classes; keep and undo work", 
   assert.ok(overlap.ok && overlap.proposal.warnings.some((w) => /overlap/.test(w)) && overlap.proposal.tier === 2, "overlaps need a tap");
 });
 
+test("a 'new' project that already exists isn't duplicated; its tasks go to the existing one", () => {
+  const db = fixture();
+  const c = ctxFor(db);
+  const existing = db.projects.u[0];
+  const dup = validateProposal({ type: "create_project", name: existing.name.toUpperCase(), why: "x" }, c, { pid: "a" });
+  assert.equal(dup.ok, false); assert.ok(dup.noop, "a quiet no-op, not an error");
+  // the model then names it by an id it made up
+  const t = validateProposal({ type: "create_task", projectId: "p_new_DIP", title: "Set up the environment", why: "x" }, c, { pid: "b" });
+  assert.ok(t.ok, t.reason);
+  assert.equal(t.proposal.projectId, existing.id);
+});
+
+test("a made-up id for the one new project in this reply finds that project", () => {
+  const db = fixture();
+  const c = ctxFor(db);
+  const np = validateProposal({ type: "create_project", name: "Digital Image Processing", why: "x" }, c, { pid: "n1" });
+  assert.ok(np.ok, np.reason); c.proposalsByPid.set("n1", np.proposal);
+  const t = validateProposal({ type: "create_task", projectId: "p_new_DIP", title: "Write the proposal", why: "x" }, c, { pid: "n2" });
+  assert.ok(t.ok, t.reason);
+  assert.equal(t.proposal.projectRef, "n1");
+  assert.ok(t.proposal.warnings.some((w) => /new project/.test(w)) && t.proposal.tier === 2, "flagged for a look");
+  // with two new projects in the reply it can't guess, so it still refuses
+  const np2 = validateProposal({ type: "create_project", name: "Thesis", why: "x" }, c, { pid: "n3" });
+  assert.ok(np2.ok);
+  assert.equal(validateProposal({ type: "create_task", projectId: "p_new_X", title: "Y", why: "x" }, c, { pid: "n4" }).ok, false);
+});
+
 test("apply then undo restores every touched entity exactly", () => {
   const db = fixture();
   const before = structuredClone(db);

@@ -88,7 +88,19 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
       if (providerName !== "anthropic" && attachments.some(a => a.kind === "pdf")) await addPdfText(attachments);
       const aliases = buildAliases(u, db);
       const rules = effectiveRules(db, u, await loadTiviRules(u));
-      const { stable, live } = await buildTiviPromptParts(u, db, aliases, rules);
+      const parts = await buildTiviPromptParts(u, db, aliases, rules);
+      const { stable } = parts;
+      let { live } = parts;
+      // The page the user is on: "add tasks" from a project page means that project.
+      const view = body.view && typeof body.view === "object" ? body.view : null;
+      if (view && view.name === "project" && typeof view.id === "string") {
+        const alias = aliases.byId[view.id];
+        const pr = ((db.projects || {})[u] || []).find((x) => x.id === view.id);
+        if (alias && pr) live += `
+
+===== WHERE THE USER IS =====
+They are looking at the project ${alias} "${pr.name}". "This project", "here" or tasks without a named project mean ${alias}: use projectId "${alias}", don't create a new project.`;
+      }
       let messages = [...(Array.isArray(body.history) ? body.history : []), { role: "user", content: message }]
         .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
         .slice(-20);

@@ -8,6 +8,7 @@ import { getToken, post } from "../api.js";
 import { reloadData } from "../store.js";
 import { toast, announce } from "../ui.js";
 import { markOffline, markOnline } from "../offline.js";
+import { route } from "../router.js";
 
 /* ─── Offline: a message to TIVI is kept and sent when the server answers ─── */
 const OUTBOX = "tl_tivi_outbox";
@@ -166,7 +167,7 @@ export async function send(text) {
     const res = await fetch("/api/tivi/stream", {
       method: "POST", signal: ctrl.signal,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
-      body: JSON.stringify({ message, history, attachments: files.map(({ preview, ...f }) => f) }),
+      body: JSON.stringify({ message, history, attachments: files.map(({ preview, ...f }) => f), view: (({ name, id }) => ({ name, id }))(route()) }),
     });
     if (!res.ok || !res.body) {
       let err = "TIVI couldn't start.";

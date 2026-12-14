@@ -471,6 +471,13 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
     case "create_project": {
       const name = str(o.name || o.title);
       if (!name) return fail("A new project needs a name.");
+      // Already have one with this name? Use it instead of making a duplicate:
+      // tasks in this reply that name the "new" project go to the existing one.
+      const same = lists.project(db, u).find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
+      if (same) {
+        if (!nested) { (ctx.projectRedirects ||= new Map()).set(name.toLowerCase(), same.id); ctx.lastRedirect = same.id; }
+        return noop(`You already have a project "${same.name}", so its tasks go there.`);
+      }
       p.fields.name = name;
       if (o.description) p.fields.description = str(o.description, 2000);
       if ("deadline" in o) { const d = cleanDate(o.deadline, warnings, today); if (d.error) return fail(d.error); p.fields.deadline = d.value; }
@@ -499,14 +506,23 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
     case "add_phase": case "create_task": case "add_reference": {
       // The project may be one TIVI proposed earlier in this same reply.
       const ref = o.projectId;
-      const r = resolve(ref, "project", ctx);
+      const key = str(ref, 200).toLowerCase();
+      // A "new" project that turned out to exist already (see create_project).
+      const redirect = ctx.projectRedirects && (ctx.projectRedirects.get(key) || (!resolve(ref, "project", ctx) && !ctx.pendingProjects?.get(key) && ctx.lastRedirect));
+      const r = redirect ? { id: redirect } : resolve(ref, "project", ctx);
       let projectName;
       if (r) {
         fuzzy(r);
         const pr = getProject(db, u, r.id);
         p.projectId = r.id; projectName = pr.name;
       } else {
-        const dep = ctx.pendingProjects && ctx.pendingProjects.get(str(ref, 200).toLowerCase());
+        let dep = ctx.pendingProjects && ctx.pendingProjects.get(key);
+        // Small models invent an id for the project they just proposed ("p_new_DIP").
+        // If this reply proposed exactly one new project, that's the one it means.
+        if (!dep && ctx.pendingProjects) {
+          const pids = [...new Set(ctx.pendingProjects.values())];
+          if (pids.length === 1 && !(ctx.aliases?.byAlias || {})[key]) { dep = pids[0]; warnings.push("Matched to the new project in this reply"); }
+        }
         if (!dep) return fail(`Couldn't find the project "${str(ref, 60) || "?"}".`);
         p.projectRef = dep; p.dependsOn = dep; projectName = str(ref, 200);
         const prop = ctx.proposalsByPid && ctx.proposalsByPid.get(dep);
