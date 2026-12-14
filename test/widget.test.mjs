@@ -33,6 +33,18 @@ test("widget summary: today first by priority, overdue, next reminder, done toda
   assert.ok(!JSON.stringify(s).includes("Later"), "future items stay out");
 });
 
+test("widget day: today's classes from the timetable and today's reminders, in time order", () => {
+  const at = (d, h, m) => new Date(2026, 11, d, h, m).getTime();
+  const db = { users: { u: {} }, reminders: { u: [
+    { text: "Call the lab", at: at(14, 18, 0) }, { text: "Collect bicycle", at: at(14, 8, 0) }, { text: "Tomorrow", at: at(15, 9, 0) },
+  ] } };
+  const rules = { classBlocks: { Mon: ["14:00-15:40", "08:00-12:50", "bad", "12:00-11:00"], Tue: ["09:00-10:00"] } };
+  const s = widgetSummary(db, "u", now, rules); // 14 Dec 2026 is a Monday
+  assert.deepEqual(s.day.classes, [{ from: "08:00", to: "12:50" }, { from: "14:00", to: "15:40" }]);
+  assert.deepEqual(s.day.reminders.map((r) => r.text), ["Collect bicycle", "Call the lab"]);
+  assert.deepEqual(widgetSummary(db, "u", now).day.classes, [], "no timetable, no classes");
+});
+
 test("widget keys: only a matching, well-formed key finds its user", () => {
   const key = "tlw_" + crypto.randomBytes(32).toString("base64url");
   const hash = crypto.createHash("sha256").update(key).digest("hex");

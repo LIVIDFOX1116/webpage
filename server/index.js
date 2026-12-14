@@ -608,7 +608,7 @@ app.post("/api/push/test", requireAuth, async (req, res) => {
 });
 
 /* ─── WIDGETS: today at a glance (iPhone via Scriptable, desktop window) ─── */
-registerWidgetRoutes(app, { requireAuth, authUser, readDb, withDb });
+registerWidgetRoutes(app, { requireAuth, authUser, readDb, withDb, loadRules: loadTiviRules });
 
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 

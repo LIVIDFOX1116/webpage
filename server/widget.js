@@ -15,7 +15,7 @@ const sha = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
 const RANK = { high: 0, med: 1, low: 2 };
 
 /** The widget's data for one user (pure, so it's easy to test). */
-export function widgetSummary(db, uid, now = new Date()) {
+export function widgetSummary(db, uid, now = new Date(), rules = null) {
   const today = localDay(now);
   const items = [];
   for (const w of (db.workItems || {})[uid] || []) {
@@ -34,11 +34,19 @@ export function widgetSummary(db, uid, now = new Date()) {
   for (const w of (db.workItems || {})[uid] || []) if (w.done && doneOn(w.completedAt)) doneToday++;
   for (const p of (db.projects || {})[uid] || []) for (const ph of p.phases || []) for (const tk of ph.tasks || []) if (tk.done && doneOn(tk.doneAt)) doneToday++;
   const pick = (list) => list.slice(0, 6).map(({ title, priority, due, project }) => ({ title, priority, due, ...(project ? { project } : {}) }));
+  // The day as a timeline: today's classes (from the timetable) and today's reminders.
+  const dow = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][now.getDay()];
+  const classes = (((rules || {}).classBlocks || {})[dow] || [])
+    .map((b) => String(b).split("-")).filter(([a, z]) => /^\d{2}:\d{2}$/.test(a) && /^\d{2}:\d{2}$/.test(z) && a < z)
+    .map(([from, to]) => ({ from, to })).sort((a, b) => a.from.localeCompare(b.from));
+  const reminders = ((db.reminders || {})[uid] || []).filter((r) => localDay(new Date(r.at)) === today)
+    .sort((a, b) => a.at - b.at).slice(0, 8).map((r) => ({ at: r.at, text: r.text }));
   return {
     date: today, updatedAt: t,
     counts: { today: dueToday.length, overdue: overdue.length, doneToday },
     today: pick(dueToday), overdue: pick(overdue),
     nextReminder: next ? { text: next.text, at: next.at } : null,
+    day: { classes, reminders },
   };
 }
 
@@ -52,14 +60,14 @@ export function userForWidgetKey(db, key) {
   return null;
 }
 
-export function registerWidgetRoutes(app, { requireAuth, authUser, readDb, withDb }) {
+export function registerWidgetRoutes(app, { requireAuth, authUser, readDb, withDb, loadRules = async () => null }) {
   app.get("/api/widget/today", async (req, res) => {
     res.set("Cache-Control", "no-store");
     const db = await readDb();
     let uid = userForWidgetKey(db, req.get("X-Widget-Key"));
     if (!uid) { const auth = await authUser(req); uid = auth && auth.user.id; }
     if (!uid) return res.status(401).json({ error: "This widget isn't linked. Copy a fresh widget script from Settings → Widgets." });
-    res.json(widgetSummary(db, uid));
+    res.json(widgetSummary(db, uid, new Date(), await loadRules()));
   });
   app.get("/api/widget/key", requireAuth, async (req, res) => {
     const db = await readDb();
