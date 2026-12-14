@@ -12,6 +12,7 @@ import { relDay, ds, hhmm } from "../dates.js";
 const SECTIONS = [
   { id: "appearance", label: "Appearance", icon: "eye" },
   { id: "tivi", label: "TIVI", icon: "tivi" },
+  { id: "classes", label: "Classes", icon: "calendar" },
   { id: "reminders", label: "Reminders", icon: "bell" },
   { id: "widgets", label: "Widgets", icon: "widget" },
   { id: "data", label: "Data", icon: "download" },
@@ -20,7 +21,7 @@ const SECTIONS = [
 
 export function SettingsView({ r }) {
   const sec = SECTIONS.find((s) => s.id === r.sub) ? r.sub : "appearance";
-  const Sec = { appearance: Appearance, tivi: Tivi, reminders: Reminders, widgets: Widgets, data: Data, account: Account }[sec];
+  const Sec = { appearance: Appearance, tivi: Tivi, classes: Classes, reminders: Reminders, widgets: Widgets, data: Data, account: Account }[sec];
   return html`<div class="settings">
     <header class="page-head"><div><h1>Settings</h1></div></header>
     <div class="set-grid">
@@ -28,6 +29,52 @@ export function SettingsView({ r }) {
       <div class="set-body"><${Sec} /></div>
     </div>
   </div>`;
+}
+
+/* Classes: your weekly timetable with names. TIVI can set a day too (set_classes). */
+const WEEK = [["Mon", "Monday"], ["Tue", "Tuesday"], ["Wed", "Wednesday"], ["Thu", "Thursday"], ["Fri", "Friday"], ["Sat", "Saturday"], ["Sun", "Sunday"]];
+function Classes() {
+  const [tt, setTt] = useState(null); // { classes, source }
+  const [day, setDay] = useState(() => WEEK[(new Date().getDay() + 6) % 7][0]);
+  const [rows, setRows] = useState([]);
+  const [dirty, setDirty] = useState(false);
+  const load = async () => { const r = await get("/api/timetable"); if (r.ok) setTt(r.data); };
+  useEffect(() => { load(); }, []);
+  useEffect(() => { if (tt) { setRows(structuredClone((tt.classes || {})[day] || [])); setDirty(false); } }, [tt, day]);
+  const edit = (i, k, v) => { setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r))); setDirty(true); };
+  const add = () => { const last = rows[rows.length - 1]; setRows([...rows, { from: last ? last.to : "09:00", to: "", name: "", room: "" }]); setDirty(true); };
+  const remove = (i) => { setRows(rows.filter((_, j) => j !== i)); setDirty(true); };
+  const refreshRules = async () => { const r = await get("/api/tivi/rules"); if (r.ok) setState({ rules: r.data }); };
+  const save = async () => {
+    const r = await put(`/api/timetable/${day}`, { classes: rows.filter((x) => x.from || x.to || x.name).map((x) => ({ ...x, to: x.to || "" })) });
+    if (!r.ok) { toast(r.data.error || "Couldn't save the classes.", { tone: "warn" }); return; }
+    toast(r.data.warnings && r.data.warnings.length ? `Saved. Note: ${r.data.warnings.join("; ")}.` : `${WEEK.find((w) => w[0] === day)[1]} saved.`, { tone: r.data.warnings?.length ? "warn" : "ok" });
+    await load(); refreshRules();
+  };
+  const reset = async () => { await del(`/api/timetable/${day}`); toast("Back to the times from your rules file.", { tone: "ok" }); await load(); refreshRules(); };
+  const fromFile = tt && tt.source && tt.source[day] === "file";
+  return html`<section class="set-card">
+    <h2>Classes</h2>
+    <p class="set-intro">Your weekly timetable. It shows on Today and in the iPhone widget, and TIVI plans around it. You can also just tell TIVI, for example: “Monday 8–9 CUDA in Lab 2, 9–11 Physics lab”.</p>
+    <div class="seg week-seg" role="tablist" aria-label="Weekday">${WEEK.map(([k, long]) => html`<button role="tab" class=${k === day ? "on" : ""} aria-selected=${k === day} aria-label=${long} onClick=${async () => { if (!dirty || (await confirmDialog({ title: "Discard the changes to this day?", ok: "Discard" }))) setDay(k); }}>${k}<span class="seg-n">${((tt?.classes || {})[k] || []).length || ""}</span></button>`)}</div>
+    ${!tt ? html`<p class="hint">Loading…</p>` : html`
+      ${fromFile && html`<p class="set-hint">These times come from your rules file and have no names yet. Name them and save to make this day yours.</p>`}
+      <div class="cls-list">
+        ${rows.map((r, i) => html`<div class="cls-row">
+          <input type="time" value=${r.from} onInput=${(e) => edit(i, "from", e.target.value)} aria-label="Starts" />
+          <input type="time" value=${r.to} onInput=${(e) => edit(i, "to", e.target.value)} aria-label="Ends" />
+          <input value=${r.name === "Class" && fromFile ? "" : r.name} placeholder="Class name" onInput=${(e) => edit(i, "name", e.target.value)} aria-label="Class name" />
+          <input value=${r.room || ""} placeholder="Room" onInput=${(e) => edit(i, "room", e.target.value)} aria-label="Room" />
+          <button class="icon-btn sm" aria-label="Remove class" onClick=${() => remove(i)}><${Icon} name="x" size=${14} /></button>
+        </div>`)}
+        ${rows.length === 0 && html`<p class="hint">No classes on ${WEEK.find((w) => w[0] === day)[1]}.</p>`}
+      </div>
+      <div class="row-btns cls-actions">
+        <button class="btn sm ghost" onClick=${add}><${Icon} name="plus" size=${15} /> Add class</button>
+        ${tt.source && tt.source[day] === "timetable" && html`<button class="btn sm ghost" onClick=${reset}>Use rules file</button>`}
+        <button class="btn sm accent" disabled=${!dirty} onClick=${save}>Save ${WEEK.find((w) => w[0] === day)[1]}</button>
+      </div>`}
+  </section>`;
 }
 
 /* Widgets: an iPhone widget (Scriptable) and a desktop widget window. */

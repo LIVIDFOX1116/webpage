@@ -17,6 +17,7 @@
    The legacy ```actions fenced block (title-based) is still accepted as a
    fallback and goes through the same validation.
 ════════════════════════════════════════ */
+import { dayKey, cleanClasses, timetableList } from "./timetable.js";
 import crypto from "crypto";
 import { newId } from "./auth.js";
 
@@ -40,6 +41,7 @@ const lists = {
   project: (db, u) => ((db.projects = db.projects || {})[u] = db.projects[u] || []),
   note: (db, u) => ((db.notes = db.notes || {})[u] = db.notes[u] || []),
   reminder: (db, u) => ((db.reminders = db.reminders || {})[u] = db.reminders[u] || []),
+  classday: (db, u) => timetableList(db, u), // [{ id: "Mon", classes: [...] }]
 };
 
 /* ════════ 1. SHORT IDS ════════ */
@@ -604,6 +606,23 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
       p.ghost = { date: at.date, title: `⏰ ${text}`, label: at.time, kind: "reminder" };
       break;
     }
+    case "set_classes": {
+      // A whole weekday's classes at once (the timetable is set day by day).
+      const day = dayKey(o.day);
+      if (!day) return fail(`"${str(o.day, 20)}" isn't a weekday (use Mon, Tue, …).`);
+      const c = cleanClasses(o.classes);
+      if (c.error) return fail(c.error);
+      warnings.push(...c.warnings);
+      const before = ((rules && rules.classes) || {})[day] || [];
+      const sum = (l) => (l.length ? l.map((x) => `${x.from}–${x.to} ${x.name}${x.room ? ` (${x.room})` : ""}`).join(", ") : "no classes");
+      if (sum(before) === sum(c.classes) && ((rules && rules.source) || {})[day] === "timetable") return noop("That's already your timetable for that day.");
+      p.targetId = day;
+      p.fields = { day, classes: c.classes };
+      p.diff = [{ field: "classes", from: sum(before), to: sum(c.classes) }];
+      const long = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" }[day];
+      p.label = `📚 ${long}: ${c.classes.length ? c.classes.map((x) => `${x.from} ${x.name}`).join(", ") : "no classes"}`;
+      break;
+    }
     case "ask_choice": {
       if (nested) return fail("A choice can't contain another choice.");
       const question = str(o.question || o.title, 240);
@@ -734,6 +753,13 @@ export function applyProposal(db, u, p, rec, created) {
       const n = { id: newId(), text: f.text, at: Date.now() };
       lists.note(db, u).unshift(n); rec.created("note", n.id);
       return { ok: true, createdId: n.id };
+    }
+    case "set_classes": {
+      const list = lists.classday(db, u);
+      const e = list.find((x) => x.id === f.day);
+      if (e) { rec.touch("classday", e.id); e.classes = structuredClone(f.classes); }
+      else { list.push({ id: f.day, classes: structuredClone(f.classes) }); rec.created("classday", f.day); }
+      return { ok: true };
     }
     case "create_reminder": {
       const r = { id: newId(), text: f.text, at: new Date(f.at).getTime(), fired: false, createdAt: Date.now() };

@@ -40,7 +40,11 @@ test("widget day: today's classes from the timetable and today's reminders, in t
   ] } };
   const rules = { classBlocks: { Mon: ["14:00-15:40", "08:00-12:50", "bad", "12:00-11:00"], Tue: ["09:00-10:00"] } };
   const s = widgetSummary(db, "u", now, rules); // 14 Dec 2026 is a Monday
-  assert.deepEqual(s.day.classes, [{ from: "08:00", to: "12:50" }, { from: "14:00", to: "15:40" }]);
+  assert.deepEqual(s.day.classes, [{ from: "08:00", to: "12:50", name: "Class" }, { from: "14:00", to: "15:40", name: "Class" }], "file blocks, sorted, bad ones dropped");
+  // A day set in the timetable wins, with names and rooms.
+  db.timetable = { u: [{ id: "Mon", classes: [{ from: "08:00", to: "09:00", name: "CUDA", room: "Lab 2" }] }] };
+  assert.deepEqual(widgetSummary(db, "u", now, rules).day.classes, [{ from: "08:00", to: "09:00", name: "CUDA", room: "Lab 2" }]);
+  delete db.timetable;
   assert.deepEqual(s.day.reminders.map((r) => r.text), ["Collect bicycle", "Call the lab"]);
   assert.deepEqual(widgetSummary(db, "u", now).day.classes, [], "no timetable, no classes");
 });

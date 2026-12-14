@@ -28,6 +28,7 @@ import { validateAttachments, addPdfText } from "./attachments.js";
 import { vapidKeys, validSubscription, sendPush } from "./push.js";
 import { startNotifier, notifyPrefs } from "./notify.js";
 import { registerWidgetRoutes } from "./widget.js";
+import { effectiveRules, timetableList, cleanClasses, dayKey } from "./timetable.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
@@ -373,7 +374,7 @@ app.get("/api/tivi", requireAuth, async (req, res) => {
    the client to check TIVI's proposed actions. tivi/rules.local.json holds
    the real values and stays out of git; rules.example.json is the fallback. */
 app.get("/api/tivi/rules", requireAuth, async (req, res) => {
-  res.json(await loadTiviRules());
+  res.json(effectiveRules(await readDb(), req.user.id, await loadTiviRules()));
 });
 
 /* Streaming turns, per-proposal review, checkpoints and undo (server/tivi-routes.js). */
@@ -604,6 +605,31 @@ app.post("/api/push/test", requireAuth, async (req, res) => {
   if (!subs.length) return res.status(400).json({ error: "This device isn't set up for notifications yet." });
   const results = await Promise.all(subs.map((s) => sendPush(s, { title: "Timeline", body: "Notifications work on this device.", tag: "test", url: "/settings/reminders" })));
   if (!results.some((r) => r.ok)) return res.status(502).json({ error: `The push service refused it (${results.map((r) => r.status).join(", ")}).` });
+  res.json({ ok: true });
+});
+
+/* ─── TIMETABLE: your classes per weekday (Settings → Classes; TIVI uses set_classes) ─── */
+app.get("/api/timetable", requireAuth, async (req, res) => {
+  const r = effectiveRules(await readDb(), req.user.id, await loadTiviRules());
+  res.json({ classes: r.classes, source: r.source });
+});
+app.put("/api/timetable/:day", requireAuth, async (req, res) => {
+  const day = dayKey(req.params.day);
+  if (!day) return res.status(400).json({ error: "That isn't a weekday." });
+  const c = cleanClasses((req.body || {}).classes);
+  if (c.error) return res.status(400).json({ error: c.error });
+  await withDb(async (db) => {
+    const list = timetableList(db, req.user.id);
+    const e = list.find((x) => x.id === day);
+    if (e) e.classes = c.classes; else list.push({ id: day, classes: c.classes });
+  });
+  res.json({ ok: true, day, classes: c.classes, warnings: c.warnings });
+});
+// Forget a day you set, so it comes from tivi/rules.local.json again.
+app.delete("/api/timetable/:day", requireAuth, async (req, res) => {
+  const day = dayKey(req.params.day);
+  if (!day) return res.status(400).json({ error: "That isn't a weekday." });
+  await withDb(async (db) => { db.timetable = db.timetable || {}; db.timetable[req.user.id] = timetableList(db, req.user.id).filter((x) => x.id !== day); });
   res.json({ ok: true });
 });
 

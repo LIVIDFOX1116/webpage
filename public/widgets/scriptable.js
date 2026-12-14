@@ -1,21 +1,21 @@
-// Timeline widget for Scriptable (iPhone). Your day as a timeline.
+// Timeline widget for Scriptable (iPhone). Today's classes at a glance.
 // Setup: Timeline → Settings → Widgets → "Copy iPhone widget script",
 // paste into a new Scriptable script, then add a Scriptable widget to your
 // Home Screen and choose this script.
-//   Large:  the day 07–23 with your classes, reminders and a "now" line
-//   Medium: the day as a strip, plus what's next
-//   Small:  in class / free, and until when
+//   Small:  classes done today (ring) and the next class
+//   Medium: the ring and a rail with the current and next class
+//   Large:  the ring, up to four classes, then what's due and your next reminder
+// After your last class the rail shows what's due instead.
 // It reads only a summary of today (read-only key); with no connection it
 // shows the last update.
 const SERVER = "__SERVER__";
 const KEY = "__KEY__";
 
 const C = {
-  top: new Color("#504994"), mid: new Color("#0d0b19"), deep: new Color("#060511"),
+  top: new Color("#3b3570"), mid: new Color("#0d0b19"), deep: new Color("#060511"),
   ink: new Color("#ebeaf2"), soft: new Color("#a9a7b8"), faint: new Color("#8a889c"),
-  grid: new Color("#ffffff", 0.07), gridHour: new Color("#ffffff", 0.13),
-  now: new Color("#abb1ff"), warn: new Color("#f0c46c"),
-  cls: new Color("#abb1ff", 0.22), clsEdge: new Color("#abb1ff", 0.9), past: new Color("#060511", 0.45),
+  now: new Color("#abb1ff"), nowSoft: new Color("#abb1ff", 0.85), warn: new Color("#f0c46c"),
+  ring: new Color("#ffffff", 0.12), rail: new Color("#ffffff", 0.28),
 };
 const fm = FileManager.local();
 const cacheFile = fm.joinPath(fm.documentsDirectory(), "timeline-widget.json");
@@ -37,119 +37,134 @@ function readCache() {
   try { return fm.fileExists(cacheFile) ? JSON.parse(fm.readString(cacheFile)) : null; } catch (e) { return null; }
 }
 
-/* ─── time helpers ─── */
+/* ─── time ─── */
 const pad = (n) => String(n).padStart(2, "0");
-const hhmm = (ms) => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 const toMin = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
-const minOfDay = (ms) => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); };
+// The phone's own clock format: "9:00 AM" or "09:00".
+const clock = (hm) => { const d = new Date(); const [h, m] = hm.split(":").map(Number); d.setHours(h, m, 0, 0); return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+const clockMs = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const dayLabel = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
-const isToday = (iso) => { const d = new Date(); return iso === `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
-/* Where you are in the day: in class, free until the next one, or done. */
-function status(classes, now) {
-  const cur = classes.find((c) => toMin(c.from) <= now && now < toMin(c.to));
-  if (cur) return { big: "In class", small: `until ${cur.to}`, tone: C.now };
-  const next = classes.find((c) => toMin(c.from) > now);
-  if (next) return { big: "Free", small: `next class ${next.from}`, tone: C.ink };
-  return { big: classes.length ? "Classes done" : "No classes", small: "today", tone: C.soft };
+/* Where the day stands: classes done, the one you're in, what's next. */
+function dayState(data) {
+  const classes = (data.day && data.day.classes) || [];
+  const fresh = data.date === todayIso();
+  const n = new Date(), now = n.getHours() * 60 + n.getMinutes();
+  const done = fresh ? classes.filter((c) => toMin(c.to) <= now).length : 0;
+  const cur = fresh ? classes.findIndex((c) => toMin(c.from) <= now && now < toMin(c.to)) : -1;
+  const start = cur >= 0 ? cur : done; // the rail starts at the current class, or the next one
+  return { classes, done, total: classes.length, upcoming: classes.slice(start).map((c, i) => ({ ...c, isNow: i === 0 && cur >= 0 })) };
+}
+
+/* ─── drawing ─── */
+function arcPath(cx, cy, r, from, to) {
+  const p = new Path(), steps = Math.max(2, Math.ceil((to - from) / 4));
+  const pts = [];
+  for (let i = 0; i <= steps; i++) { const a = ((from + ((to - from) * i) / steps) - 90) * Math.PI / 180; pts.push(new Point(cx + r * Math.cos(a), cy + r * Math.sin(a))); }
+  p.addLines(pts);
+  return p;
+}
+/** The ring: classes done today out of all of them. */
+function ring(done, total, size) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(size, size); ctx.opaque = false; ctx.respectScreenScale = true;
+  const lw = size * 0.12, r = size / 2 - lw / 2 - 1, c = size / 2;
+  ctx.setLineWidth(lw);
+  ctx.setStrokeColor(C.ring); ctx.addPath(arcPath(c, c, r, 0, 360)); ctx.strokePath();
+  if (total && done) {
+    const end = (360 * done) / total;
+    ctx.setStrokeColor(C.now); ctx.addPath(arcPath(c, c, r, 0, end)); ctx.strokePath();
+    for (const deg of [0, end]) { // rounded ends
+      const a = (deg - 90) * Math.PI / 180;
+      const p = new Path(); p.addEllipse(new Rect(c + r * Math.cos(a) - lw / 2, c + r * Math.sin(a) - lw / 2, lw, lw));
+      ctx.addPath(p); ctx.setFillColor(C.now); ctx.fillPath();
+    }
+  }
+  ctx.setFont(Font.boldSystemFont(size * 0.2));
+  ctx.setTextColor(C.ink); ctx.setTextAlignedCenter();
+  ctx.drawTextInRect(total ? `${done} / ${total}` : "–", new Rect(0, c - size * 0.13, size, size * 0.3));
+  return ctx.getImage();
+}
+/** The rail: a line with a dot per row (filled = now, hollow = next). */
+function railImage(rows, rowH, more) {
+  const w = 16, h = rows.length * rowH + (more ? 8 : 0);
+  const ctx = new DrawContext();
+  ctx.size = new Size(w, h); ctx.opaque = false; ctx.respectScreenScale = true;
+  const x = w / 2, y0 = 9;
+  const line = new Path(); line.addRect(new Rect(x - 1.25, y0, 2.5, Math.max(0, h - y0 - 2)));
+  ctx.addPath(line); ctx.setFillColor(C.rail); ctx.fillPath();
+  rows.forEach((row, i) => {
+    const y = y0 + i * rowH, d = 13;
+    const dot = new Path(); dot.addEllipse(new Rect(x - d / 2, y - d / 2, d, d));
+    ctx.addPath(dot); ctx.setFillColor(row.isNow ? C.now : C.deep); ctx.fillPath();
+    if (!row.isNow) {
+      const o = new Path(); o.addEllipse(new Rect(x - d / 2 + 1.5, y - d / 2 + 1.5, d - 3, d - 3));
+      ctx.addPath(o); ctx.setStrokeColor(row.tone || C.now); ctx.setLineWidth(2.5); ctx.strokePath();
+    }
+  });
+  return ctx.getImage();
+}
+function text(stack, s, size, color, weight) {
+  const t = stack.addText(s);
+  t.font = weight === "bold" ? Font.boldSystemFont(size) : weight === "medium" ? Font.mediumSystemFont(size) : Font.systemFont(size);
+  t.textColor = color;
+  t.lineLimit = 1;
+  t.minimumScaleFactor = 0.8;
+  return t;
 }
 function dueLine(c) {
   if (c.today || c.overdue) return [c.today ? `${c.today} due` : null, c.overdue ? `${c.overdue} overdue` : null].filter(Boolean).join(" · ");
   return c.doneToday ? `All clear · ${c.doneToday} done` : "Nothing due today";
 }
+const dueItems = (data) => [...data.today.map((i) => ({ ...i, late: false })), ...data.overdue.map((i) => ({ ...i, late: true }))];
 
-/* ─── drawing ─── */
-function text(stack, s, size, color, weight) {
-  const t = stack.addText(s);
-  t.font = weight === "bold" ? Font.boldSystemFont(size) : weight === "medium" ? Font.mediumSystemFont(size) : weight === "mono" ? Font.mediumMonospacedSystemFont(size) : Font.systemFont(size);
-  t.textColor = color;
-  t.lineLimit = 1;
-  return t;
-}
-function rounded(ctx, x, y, w, h, r, color) {
-  const p = new Path(); p.addRoundedRect(new Rect(x, y, w, h), r, r);
-  ctx.addPath(p); ctx.setFillColor(color); ctx.fillPath();
-}
-function line(ctx, x1, y1, x2, y2, color, width) {
-  const p = new Path(); p.move(new Point(x1, y1)); p.addLine(new Point(x2, y2));
-  ctx.addPath(p); ctx.setStrokeColor(color); ctx.setLineWidth(width); ctx.strokePath();
-}
-function label(ctx, s, x, y, w, size, color, mono, align) {
-  ctx.setFont(mono ? Font.mediumMonospacedSystemFont(size) : Font.mediumSystemFont(size));
-  ctx.setTextColor(color);
-  if (align === "right") ctx.setTextAlignedRight(); else if (align === "center") ctx.setTextAlignedCenter(); else ctx.setTextAlignedLeft();
-  ctx.drawTextInRect(s, new Rect(x, y, w, size + 4));
-}
-
-/* The day from top to bottom (large widget). */
-function dayColumn(data, W, H, nowMin) {
-  const ctx = new DrawContext();
-  ctx.size = new Size(W, H); ctx.opaque = false; ctx.respectScreenScale = true;
-  const classes = data.day ? data.day.classes : [];
-  const first = classes.length ? Math.floor(toMin(classes[0].from) / 60) : 7;
-  const startH = Math.min(7, first), endH = 23;
-  const y = (m) => ((m - startH * 60) / ((endH - startH) * 60)) * (H - 18) + 9;
-  const gx = 34; // gutter for hour labels
-  for (let h = startH; h <= endH; h++) {
-    line(ctx, gx, y(h * 60), W, y(h * 60), h % 3 === 0 ? C.gridHour : C.grid, 1);
-    const nearNow = isToday(data.date) && Math.abs(h * 60 - nowMin) < 40;
-    if ((h % 2 === 1 || h === startH) && !nearNow) label(ctx, pad(h), 0, y(h * 60) - 7, gx - 8, 10, C.faint, true, "right");
+/** Rows for the rail: classes still to come, or (after the last class) what's due. */
+function railRows(data, st, max) {
+  if (st.upcoming.length) {
+    return { rows: st.upcoming.slice(0, max).map((c) => ({ title: c.name || "Class", sub: `${clock(c.from)} – ${clock(c.to)}${c.room ? "  |  " + c.room : ""}`, isNow: c.isNow })), more: st.upcoming.length - max };
   }
-  for (const c of classes) {
-    const y1 = y(toMin(c.from)), y2 = y(toMin(c.to));
-    rounded(ctx, gx + 4, y1 + 1, W - gx - 6, Math.max(6, y2 - y1 - 2), 6, C.cls);
-    rounded(ctx, gx + 4, y1 + 1, 3, Math.max(6, y2 - y1 - 2), 1.5, C.clsEdge);
-    if (y2 - y1 >= 16) label(ctx, `Class  ${c.from}–${c.to}`, gx + 14, y1 + 3, W - gx - 20, 11, C.ink, false);
-  }
-  for (const r of (data.day ? data.day.reminders : [])) {
-    const m = minOfDay(r.at); if (m < startH * 60 || m > endH * 60) continue;
-    const ry = y(m), txt = `${hhmm(r.at)}  ${r.text}`;
-    const w = Math.min(W - gx - 30, 12 + txt.length * 6.2);
-    rounded(ctx, W - w - 2, ry - 9, w, 18, 9, C.mid);
-    label(ctx, txt, W - w + 6, ry - 7, w - 12, 10, m < nowMin ? C.faint : C.warn, false);
-  }
-  if (isToday(data.date) && nowMin >= startH * 60 && nowMin <= endH * 60) {
-    const ny = y(nowMin);
-    rounded(ctx, gx, 0, W - gx, ny, 0, C.past);
-    line(ctx, gx, ny, W, ny, C.now, 1.5);
-    rounded(ctx, gx - 4, ny - 4, 8, 8, 4, C.now);
-    rounded(ctx, 0, ny - 8, gx - 7, 16, 4, C.mid);
-    label(ctx, hhmm(Date.now()), 0, ny - 7, gx - 8, 10, C.now, true, "right");
-  }
-  return ctx.getImage();
+  const items = dueItems(data);
+  return {
+    rows: items.slice(0, max).map((i) => ({ title: i.title, sub: i.late ? "Overdue" : i.project ? `Due today  |  ${i.project}` : "Due today", tone: i.late ? C.warn : C.now })),
+    more: items.length - max,
+    note: st.total ? "Classes done · due" : "No classes · due",
+  };
 }
-
-/* The day as a horizontal strip (medium widget). */
-function dayStrip(data, W, H, nowMin) {
-  const ctx = new DrawContext();
-  ctx.size = new Size(W, H); ctx.opaque = false; ctx.respectScreenScale = true;
-  const startH = 7, endH = 23, barY = 6, barH = 16;
-  const x = (m) => ((m - startH * 60) / ((endH - startH) * 60)) * (W - 2) + 1;
-  rounded(ctx, 0, barY, W, barH, 5, C.grid);
-  for (const c of (data.day ? data.day.classes : [])) rounded(ctx, x(toMin(c.from)), barY, Math.max(3, x(toMin(c.to)) - x(toMin(c.from))), barH, 4, C.cls);
-  for (const r of (data.day ? data.day.reminders : [])) { const m = minOfDay(r.at); if (m >= startH * 60 && m <= endH * 60) rounded(ctx, x(m) - 2.5, barY + barH / 2 - 2.5, 5, 5, 2.5, C.warn); }
-  for (let h = startH + 1; h < endH; h += 3) label(ctx, pad(h), x(h * 60) - 12, barY + barH + 3, 24, 9, C.faint, true, "center");
-  if (isToday(data.date) && nowMin >= startH * 60 && nowMin <= endH * 60) {
-    const nx = x(nowMin);
-    rounded(ctx, 0, barY, nx, barH, 5, C.past);
-    line(ctx, nx, barY - 4, nx, barY + barH + 2, C.now, 2);
+function addRail(parent, data, st, max, rowH) {
+  const { rows, more, note } = railRows(data, st, max);
+  const wrap = parent.addStack(); wrap.layoutHorizontally(); wrap.spacing = 10; wrap.topAlignContent();
+  if (!rows.length) {
+    const col = wrap.addStack(); col.layoutVertically();
+    text(col, st.total ? "Classes done" : "No classes today", 15, C.ink, "bold");
+    text(col, dueLine(data.counts), 12, C.nowSoft, "medium");
+    return;
   }
-  return ctx.getImage();
+  const img = wrap.addImage(railImage(rows, rowH, more > 0));
+  img.imageSize = new Size(16, rows.length * rowH + (more > 0 ? 8 : 0));
+  const col = wrap.addStack(); col.layoutVertically();
+  rows.forEach((r, i) => {
+    const row = col.addStack(); row.layoutVertically(); row.size = new Size(0, rowH);
+    text(row, r.title, 15, C.ink, "bold");
+    text(row, i === 0 && note ? `${r.sub}` : r.sub, 12, r.tone || C.nowSoft, "medium");
+    row.addSpacer();
+  });
+  if (more > 0) text(col, `+${more} more`, 13, C.ink, "medium");
 }
 
 function build({ data, live, error }) {
-  const fam = config.widgetFamily || "large";
+  const fam = config.widgetFamily || "medium";
   const w = new ListWidget();
   const g = new LinearGradient();
-  g.colors = [C.top, C.mid, C.deep]; g.locations = [0, 0.4, 1];
+  g.colors = [C.top, C.mid, C.deep]; g.locations = [0, 0.5, 1];
   w.backgroundGradient = g;
   w.setPadding(14, 16, 12, 16);
   w.url = SERVER + "/today";
-  // Redraw often enough for the now line (iOS decides the exact moment).
-  w.refreshAfterDate = new Date(Date.now() + (fam === "small" ? 10 : 15) * 60 * 1000);
+  // Redraw often enough to follow the classes (iOS picks the exact moment).
+  w.refreshAfterDate = new Date(Date.now() + 10 * 60 * 1000);
 
   const head = w.addStack(); head.centerAlignContent();
-  text(head, "Timeline", fam === "small" ? 14 : 16, C.ink, "bold");
+  text(head, fam === "small" ? "Today" : "Today's schedule", fam === "small" ? 14 : 16, C.ink, "bold");
   head.addSpacer();
   if (data) text(head, dayLabel(data.date), 11, C.soft, "medium");
 
@@ -160,67 +175,53 @@ function build({ data, live, error }) {
     w.addSpacer();
     return w;
   }
-  const now = new Date(); const nowMin = now.getHours() * 60 + now.getMinutes();
-  const classes = data.day ? data.day.classes : [];
-  const st = status(classes, nowMin);
-  const c = data.counts;
-  const items = [...data.today.map((i) => ({ ...i, late: false })), ...data.overdue.map((i) => ({ ...i, late: true }))];
-  const foot = live ? `Updated ${hhmm(data.updatedAt)}` : `${error} · last ${hhmm(data.updatedAt)}`;
+  const st = dayState(data);
+  const stale = live ? null : `${error} · ${clockMs(data.updatedAt)}`;
 
   if (fam === "small") {
-    w.addSpacer();
-    text(w, st.big, 22, st.tone, "bold");
-    text(w, st.small, 13, C.soft, "medium");
-    w.addSpacer(8);
-    text(w, dueLine(c), 12, c.overdue ? C.warn : C.now, "medium");
-    if (items[0]) text(w, items[0].title, 12, C.ink);
-    w.addSpacer(4);
-    text(w, foot, 9, C.faint);
+    w.addSpacer(6);
+    const r = w.addStack(); r.addSpacer();
+    const img = r.addImage(ring(st.done, st.total, 64)); img.imageSize = new Size(64, 64);
+    r.addSpacer();
+    w.addSpacer(6);
+    const next = st.upcoming[0];
+    if (next) {
+      text(w, next.name || "Class", 13, C.ink, "bold");
+      text(w, `${next.isNow ? "until" : "at"} ${clock(next.isNow ? next.to : next.from)}${next.room ? " · " + next.room : ""}`, 11, C.nowSoft, "medium");
+    } else {
+      text(w, st.total ? "Classes done" : "No classes", 13, C.ink, "bold");
+      text(w, dueLine(data.counts), 11, data.counts.overdue ? C.warn : C.nowSoft, "medium");
+    }
+    if (stale) text(w, stale, 9, C.faint);
     return w;
   }
 
-  w.addSpacer(4);
-  const sline = w.addStack(); sline.spacing = 6; sline.centerAlignContent();
-  text(sline, st.big, 14, st.tone, "bold");
-  text(sline, st.small, 13, C.soft, "medium");
-  sline.addSpacer();
-  text(sline, dueLine(c), 12, c.overdue ? C.warn : C.now, "medium");
-  w.addSpacer(8);
+  w.addSpacer(10);
+  const body = w.addStack(); body.layoutHorizontally(); body.spacing = 18; body.topAlignContent();
+  const size = fam === "large" ? 92 : 84;
+  const ri = body.addImage(ring(st.done, st.total, size)); ri.imageSize = new Size(size, size);
+  addRail(body, data, st, fam === "large" ? 4 : 2, 44);
 
-  if (fam === "medium") {
-    const img = w.addImage(dayStrip(data, 326, 36, nowMin));
-    img.imageSize = new Size(326, 36);
-    w.addSpacer(6);
-    for (const i of items.slice(0, 2)) {
+  if (fam === "large") {
+    w.addSpacer(12);
+    const sep = w.addStack(); sep.size = new Size(0, 1); sep.backgroundColor = new Color("#ffffff", 0.08);
+    w.addSpacer(10);
+    text(w, dueLine(data.counts), 13, data.counts.overdue ? C.warn : C.now, "bold");
+    // List them here while classes fill the rail (after classes, the rail shows them).
+    if (st.upcoming.length) for (const i of dueItems(data).slice(0, 2)) {
+      w.addSpacer(4);
       const r = w.addStack(); r.spacing = 6; r.centerAlignContent();
       text(r, i.late ? "!" : "○", 11, i.late ? C.warn : C.soft, "bold");
-      text(r, i.title, 12, C.ink, i.priority === "high" ? "medium" : null);
+      text(r, i.title, 13, C.ink, i.priority === "high" ? "medium" : null);
     }
-    if (!items.length && data.nextReminder) text(w, `⏰ ${hhmm(data.nextReminder.at)}  ${data.nextReminder.text}`, 12, C.ink);
-    w.addSpacer();
-    text(w, foot, 9, C.faint);
-    return w;
+    if (data.nextReminder) { w.addSpacer(6); text(w, `⏰ ${clockMs(data.nextReminder.at)}  ${data.nextReminder.text}`, 12, C.ink); }
   }
-
-  // large
-  const rows = items.slice(0, 2);
-  const H = 268 - rows.length * 20;
-  const img = w.addImage(dayColumn(data, 326, H, nowMin));
-  img.imageSize = new Size(326, H);
-  w.addSpacer(6);
-  for (const i of rows) {
-    const r = w.addStack(); r.spacing = 6; r.centerAlignContent();
-    text(r, i.late ? "!" : "○", 11, i.late ? C.warn : C.soft, "bold");
-    text(r, i.title, 13, C.ink, i.priority === "high" ? "medium" : null);
-    if (i.project) { r.addSpacer(); text(r, i.project, 11, C.faint); }
-  }
-  if (items.length > rows.length) text(w, `+${items.length - rows.length} more`, 10, C.faint);
   w.addSpacer();
-  text(w, foot, 9, C.faint);
+  if (stale) text(w, stale, 9, C.faint);
   return w;
 }
 
 const widget = build(await load());
 if (config.runsInWidget) Script.setWidget(widget);
-else await widget.presentLarge();
+else await widget.presentMedium();
 Script.complete();

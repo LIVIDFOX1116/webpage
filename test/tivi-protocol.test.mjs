@@ -126,6 +126,32 @@ test("a reminder during a class isn't flagged as a clash (it takes no time)", ()
   assert.ok(!JSON.stringify(v.proposal).includes("Clashes with a class"));
 });
 
+test("set_classes: TIVI can set a weekday's named classes; keep and undo work", () => {
+  const db = fixture();
+  const before = structuredClone(db);
+  const c = { ...ctxFor(db), rules: { classes: { Mon: [{ from: "08:00", to: "12:50", name: "Class" }] }, source: { Mon: "file" } } };
+  const v = validateProposal({ type: "set_classes", day: "monday", classes: [
+    { from: "9:00", to: "10:50", name: "Physics lab", room: "B12" }, { from: "08:00", to: "09:00", name: "CUDA" },
+  ], why: "From your message" }, c, { pid: "s1" });
+  assert.ok(v.ok, v.reason);
+  assert.deepEqual(v.proposal.fields.classes.map((x) => `${x.from} ${x.name}`), ["08:00 CUDA", "09:00 Physics lab"], "sorted, times cleaned");
+  assert.match(v.proposal.label, /Monday: 08:00 CUDA, 09:00 Physics lab/);
+  assert.equal(v.proposal.diff[0].from, "08:00–12:50 Class");
+
+  const rec = makeRecorder(db, "u");
+  assert.ok(applyProposal(db, "u", v.proposal, rec, {}).ok);
+  assert.deepEqual(db.timetable.u, [{ id: "Mon", classes: v.proposal.fields.classes }]);
+  restoreEntries(db, "u", rec.list());
+  assert.deepEqual(db.timetable.u, [], "undo removes the day again");
+  delete db.timetable;
+  assert.deepEqual(db, before);
+
+  assert.equal(validateProposal({ type: "set_classes", day: "Funday", classes: [] }, c, { pid: "x" }).ok, false);
+  assert.equal(validateProposal({ type: "set_classes", day: "Tue", classes: [{ from: "10:00", to: "09:00", name: "Backwards" }] }, c, { pid: "y" }).ok, false);
+  const overlap = validateProposal({ type: "set_classes", day: "Wed", classes: [{ from: "09:00", to: "10:30", name: "A" }, { from: "10:00", to: "11:00", name: "B" }] }, c, { pid: "z" });
+  assert.ok(overlap.ok && overlap.proposal.warnings.some((w) => /overlap/.test(w)) && overlap.proposal.tier === 2, "overlaps need a tap");
+});
+
 test("apply then undo restores every touched entity exactly", () => {
   const db = fixture();
   const before = structuredClone(db);

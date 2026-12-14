@@ -113,7 +113,12 @@ function DaySchedule({ rules, reminders, open }) {
   const START = 7 * 60, END = 24 * 60, span = END - START;
   const pct = (m) => `${((Math.max(START, Math.min(END, m)) - START) / span) * 100}%`;
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const blocks = ((rules && rules.classBlocks && rules.classBlocks[dow]) || []).map((b) => { const [a, z] = b.split("-"); return { a: toMin(a), z: toMin(z) }; }).sort((x, y) => x.a - y.a);
+  // Your classes today, with names (Settings → Classes, or set by TIVI); plain time blocks as a fallback.
+  const named = rules && rules.classes && rules.classes[dow];
+  const blocks = (named ? named.map((c) => ({ a: toMin(c.from), z: toMin(c.to), name: c.name || "Class", room: c.room || "" }))
+    : ((rules && rules.classBlocks && rules.classBlocks[dow]) || []).map((b) => { const [a, z] = b.split("-"); return { a: toMin(a), z: toMin(z), name: "Class", room: "" }; }))
+    .sort((x, y) => x.a - y.a);
+  const anyClasses = !!(rules && rules.classes && Object.keys(rules.classes).length) || !!(rules && rules.classBlocks && Object.keys(rules.classBlocks).length);
   // Free stretches between classes (and after the last, until 20:00) still ahead today.
   const gaps = [];
   if (blocks.length) {
@@ -132,13 +137,14 @@ function DaySchedule({ rules, reminders, open }) {
     <div class="sched-body blueprint" ref=${body}>
       <div class="sched-past" style=${`height:${pct(nowMin)}`} aria-hidden="true"></div>
       ${hours.map((h) => html`<div class="sched-hour" style=${`top:${pct(h * 60)}`}><span class="readout">${String(h).padStart(2, "0")}</span></div>`)}
-      ${blocks.map((b) => html`<div class=${`sched-block ${b.z < nowMin ? "past" : ""}`} style=${`top:${pct(b.a)};height:calc(${pct(b.z)} - ${pct(b.a)})`}><span>Class</span><span class="readout">${fmtMin(b.a)}–${fmtMin(b.z)}</span></div>`)}
+      ${blocks.map((b) => html`<div class=${`sched-block ${b.z < nowMin ? "past" : b.a <= nowMin ? "now" : ""}`} style=${`top:${pct(b.a)};height:calc(${pct(b.z)} - ${pct(b.a)})`} title=${`${b.name}${b.room ? `, ${b.room}` : ""} · ${fmtMin(b.a)}–${fmtMin(b.z)}`}>
+        <span class="sched-cls">${fit(b.name)}${b.room && html`<span class="sched-room"> · ${b.room}</span>`}</span><span class="readout">${fmtMin(b.a)}–${fmtMin(b.z)}</span></div>`)}
       ${gaps.map((g) => html`<div class="sched-gap" style=${`top:${pct(g.a)};height:calc(${pct(g.z)} - ${pct(g.a)})`}><span class="readout">${freeTxt(g.z - g.a)}</span></div>`)}
       ${rem.map((r) => html`<div class=${`sched-rem ${r.fired ? "past" : ""}`} style=${`top:${pct(r.m)}`} title=${r.text}><i aria-hidden="true"></i><span class="readout">${fmtMin(r.m)}</span><span class="sr-t">${fit(r.text)}</span></div>`)}
       ${ghostRem.map(({ turn, p }) => { const m = toMin(p.ghost.label || "09:00"); const title = p.ghost.title.replace(/^⏰\s*/, ""); return html`<div class="sched-rem ghost-rem" data-pid=${p.pid} style=${`top:${pct(m)}`} title=${title}><i aria-hidden="true"></i><span class="readout">${p.ghost.label}</span><span class="sr-t">${fit(title)}</span></div>`; })}
       ${nowMin >= START && nowMin <= END && html`<div class="now-line" style=${`top:${pct(nowMin)}`} aria-label=${`Now, ${hhmm(now.getTime())}`}><i></i></div>`}
     </div>
-    ${!rules?.classBlocks && html`<p class="hint">Add your class times in <code>tivi/rules.local.json</code> to see them here.</p>`}
+    ${!anyClasses && html`<p class="hint">Add your classes in <a href="/settings/classes">Settings → Classes</a>, or tell TIVI your timetable.</p>`}
   </section>`;
 }
 const fmtMin = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;

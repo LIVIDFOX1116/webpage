@@ -13,6 +13,7 @@
    PROPOSAL_DROPPED). Each turn's proposals are stored server-side, so what
    gets applied is exactly what was shown, never something the client sent.
 ════════════════════════════════════════ */
+import { effectiveRules } from "./timetable.js";
 import { newId } from "./auth.js";
 import { buildTiviPromptParts, loadTiviRules } from "./tivi.js";
 import {
@@ -86,8 +87,8 @@ export function registerTiviRoutes(app, { requireAuth, readDb, withDb, PROVIDERS
 
       if (providerName !== "anthropic" && attachments.some(a => a.kind === "pdf")) await addPdfText(attachments);
       const aliases = buildAliases(u, db);
-      const rules = await loadTiviRules();
-      const { stable, live } = await buildTiviPromptParts(u, db, aliases);
+      const rules = effectiveRules(db, u, await loadTiviRules());
+      const { stable, live } = await buildTiviPromptParts(u, db, aliases, rules);
       let messages = [...(Array.isArray(body.history) ? body.history : []), { role: "user", content: message }]
         .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
         .slice(-20);
@@ -351,7 +352,13 @@ export function dateHelp(rules, now = new Date()) {
   const iso = (d) => d.toLocaleDateString("en-CA");
   const wd = (d, style = "long") => d.toLocaleDateString("en-US", { weekday: style });
   const week = [];
-  const classesOn = (d) => (rules && rules.classBlocks && rules.classBlocks[wd(d, "short")]) || [];
+  // Named classes from the timetable when there are any; plain time blocks otherwise.
+  const classesOn = (d) => {
+    const day = wd(d, "short");
+    const named = rules && rules.classes && rules.classes[day];
+    if (named) return named.map((c) => `${c.from}-${c.to} ${c.name}`);
+    return (rules && rules.classBlocks && rules.classBlocks[day]) || [];
+  };
   for (let i = 1; i <= 7; i++) {
     const d = new Date(now); d.setDate(d.getDate() + i);
     const c = classesOn(d);

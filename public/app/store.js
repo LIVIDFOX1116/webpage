@@ -72,9 +72,10 @@ export async function loadAll() {
 }
 /** Data only (after TIVI applies or undoes something). */
 export async function reloadData() {
-  const [p, w, n, r] = await Promise.all([get("/api/projects"), get("/api/work-items"), get("/api/notes"), get("/api/reminders")]);
+  const [p, w, n, r, rules] = await Promise.all([get("/api/projects"), get("/api/work-items"), get("/api/notes"), get("/api/reminders"), get("/api/tivi/rules")]);
   if ([p, w, n, r].some((x) => x.status === 0)) return;
-  setState({ projects: p.data.projects || state.projects, work: w.data.workItems || state.work, notes: n.data.notes || state.notes, reminders: r.data.reminders || state.reminders });
+  // rules carries the timetable, which TIVI can change (set_classes).
+  setState({ projects: p.data.projects || state.projects, work: w.data.workItems || state.work, notes: n.data.notes || state.notes, reminders: r.data.reminders || state.reminders, ...(rules.ok ? { rules: rules.data } : {}) });
 }
 
 /* ─── Unified items: work items and project tasks in one shape ─── */

@@ -10,6 +10,7 @@
 ════════════════════════════════════════ */
 import crypto from "crypto";
 import { localDay } from "./notify.js";
+import { effectiveRules } from "./timetable.js";
 
 const sha = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
 const RANK = { high: 0, med: 1, low: 2 };
@@ -36,9 +37,8 @@ export function widgetSummary(db, uid, now = new Date(), rules = null) {
   const pick = (list) => list.slice(0, 6).map(({ title, priority, due, project }) => ({ title, priority, due, ...(project ? { project } : {}) }));
   // The day as a timeline: today's classes (from the timetable) and today's reminders.
   const dow = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][now.getDay()];
-  const classes = (((rules || {}).classBlocks || {})[dow] || [])
-    .map((b) => String(b).split("-")).filter(([a, z]) => /^\d{2}:\d{2}$/.test(a) && /^\d{2}:\d{2}$/.test(z) && a < z)
-    .map(([from, to]) => ({ from, to })).sort((a, b) => a.from.localeCompare(b.from));
+  // Your timetable for today (names and rooms), falling back to the rules file's time blocks.
+  const classes = rules ? (effectiveRules(db, uid, rules).classes[dow] || []).map(({ from, to, name, room }) => ({ from, to, name, ...(room ? { room } : {}) })) : [];
   const reminders = ((db.reminders || {})[uid] || []).filter((r) => localDay(new Date(r.at)) === today)
     .sort((a, b) => a.at - b.at).slice(0, 8).map((r) => ({ at: r.at, text: r.text }));
   return {

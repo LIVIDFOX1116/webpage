@@ -23,8 +23,9 @@ const TYPES = [
   "create_work", "update_work", "complete_work", "delete_work",
   "create_project", "update_project", "add_phase",
   "create_task", "update_task", "complete_task", "delete_task",
-  "add_reference", "create_note", "create_reminder",
+  "add_reference", "create_note", "create_reminder", "set_classes",
 ];
+const TIME = "^\\d{2}:\\d{2}$";
 
 /** A string field limited to `ids` when there are any (an empty enum is invalid JSON Schema). */
 const idField = (ids) => (ids.length ? { type: "string", enum: ids } : { type: "string" });
@@ -54,6 +55,12 @@ function changeSchema({ ids, phaseIds, projectIds }) {
       label: { type: "string", maxLength: 120 },
       text: { type: "string", maxLength: 400 },
       at: { type: "string", pattern: DATETIME },
+      // set_classes: one weekday's whole timetable
+      day: { type: "string", enum: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+      classes: {
+        type: "array", maxItems: 12,
+        items: { type: "object", properties: { from: { type: "string", pattern: TIME }, to: { type: "string", pattern: TIME }, name: { type: "string", maxLength: 60 }, room: { type: "string", maxLength: 40 } }, required: ["from", "to", "name"], additionalProperties: false },
+      },
       why: { type: "string", maxLength: 200 },
     },
     required: ["type", "why"],
@@ -109,7 +116,7 @@ In "say" and "steps", name items by their title. Never show an id (w3, t17) to t
 Don't propose a change that sets a field to the value it already has.
 If the user asks you to change something, "proposals" must contain that change, or "say" must explain why you didn't. Never write "Done" or "I've moved": the user still has to keep each change.${today ? `
 Today is ${today}. Today's classes: ${classesToday && classesToday.length ? classesToday.join(", ") : "none"}.` : ""}${week.length ? `
-Next 7 days: ${week.join(", ")}. Use these exact dates for weekday names ("Wednesday" = the Wed date listed here). Class times come only from this list; never name a class or invent one..` : ""}`;
+Next 7 days: ${week.join(", ")}. Use these exact dates for weekday names ("Wednesday" = the Wed date listed here). Class times and names come only from the CLASS TIMETABLE; never invent a class. When the user tells you their classes, propose set_classes for each weekday they mention (that day's whole list).` : ""}`;
 
 /* ─── Streaming JSON → line protocol ───
    A small incremental scanner for exactly this schema. It tracks the
