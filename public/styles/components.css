@@ -187,7 +187,8 @@ input[type="date"], input[type="datetime-local"] { font-family: var(--mono); fon
 
 .insp-scrim { justify-items: end; align-items: stretch; padding: 0; background: var(--scrim-soft); }
 .inspector {
-  width: min(440px, 100%); height: 100dvh; display: flex; flex-direction: column; gap: 16px; padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
+  /* top padding clears the status bar / Dynamic Island on phones, so the close button is reachable */
+  width: min(440px, 100%); height: 100dvh; display: flex; flex-direction: column; gap: 16px; padding: calc(16px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
   background: var(--n2); border-left: 1px solid var(--line-strong); overflow-y: auto;
   transition: translate var(--dur-4) var(--ease-out);
 }
@@ -197,10 +198,15 @@ input[type="date"], input[type="datetime-local"] { font-family: var(--mono); fon
 .insp-kind a:hover { color: var(--n12); text-decoration: underline; }
 .insp-title { font-family: var(--display); font-size: var(--t-2xl) !important; font-weight: 400; border-color: transparent !important; background: transparent !important; padding: 4px 8px !important; margin: 0 -8px; }
 .insp-title:focus { border-color: var(--a9) !important; }
-.insp-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.insp-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+/* iOS date fields keep a wide intrinsic size and their own height: let them shrink and match the select */
+.insp-fields .field { min-width: 0; }
+.insp-fields input, .insp-fields select { width: 100%; min-width: 0; }
+.insp-fields input[type="date"] { -webkit-appearance: none; appearance: none; display: flex; align-items: center; }
 .insp-quick { display: flex; gap: 8px; flex-wrap: wrap; }
-.grow-field { flex: 1; }
-.grow-field textarea { min-height: 140px; height: 100%; }
+/* Notes: the label sits right on its box, and the box takes the remaining height */
+.grow-field { flex: 1; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.grow-field textarea { flex: 1; min-height: 140px; }
 .insp-foot { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 
 dialog.confirm { margin: auto; width: min(420px, calc(100% - 32px)); padding: 20px; border: 0; border-radius: var(--r-2xl); background: var(--n3); color: var(--n12); box-shadow: var(--shadow-pop);
