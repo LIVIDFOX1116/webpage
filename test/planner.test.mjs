@@ -74,5 +74,7 @@ test("expand: a new project by name, and a plan without a deadline asks for it",
   assert.ok(!same.proposals.some((p) => p.type === "create_project"), "matched by name, not duplicated");
   const noDate = expandPlan({ type: "plan_project", name: "Thesis", phases: [{ title: "Read", tasks: [{ title: "Papers", hours: 3 }] }], why: "x" }, { db: d, userId: "u", aliases: buildAliases("u", d), rules, user: d.users.u, now });
   assert.match(noDate.error, /deadline/);
+  const far = expandPlan({ type: "plan_project", name: "Thesis", deadline: "9999-12-31", phases: [{ title: "Read", tasks: [{ title: "Papers", hours: 3 }] }], why: "x" }, { db: d, userId: "u", aliases: buildAliases("u", d), rules, user: d.users.u, now });
+  assert.match(far.error, /over a year away/, "absurd deadlines are refused before scheduling");
   assert.equal(isoDay(now), "2026-12-14");
 });

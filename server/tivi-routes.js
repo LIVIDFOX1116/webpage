@@ -142,7 +142,12 @@ They are looking at the project ${alias} "${pr.name}". "This project", "here" or
       };
       const addProposal = (raw, { fromPlan = false } = {}) => {
         if (raw && raw.type === "plan_project") return addPlan(raw);
-        if (fromPlan ? ++planned > MAX_PLAN : proposals.length - planned >= MAX_PROPOSALS) { dropped++; send("PROPOSAL_DROPPED", { reason: `TIVI proposed more than ${MAX_PROPOSALS} changes. Ask for the rest after reviewing these.` }); return; }
+        // Plan drafts and ordinary changes have separate limits; count only accepted ones.
+        if (fromPlan ? planned >= MAX_PLAN : proposals.length - planned >= MAX_PROPOSALS) {
+          dropped++;
+          send("PROPOSAL_DROPPED", { reason: fromPlan ? `The plan has more than ${MAX_PLAN} steps. Ask TIVI to plan the rest after reviewing these.` : `TIVI proposed more than ${MAX_PROPOSALS} changes. Ask for the rest after reviewing these.` });
+          return;
+        }
         if (raw && raw.invalid) { dropped++; send("PROPOSAL_DROPPED", { reason: "TIVI wrote a change I couldn't read." }); return; }
         const pid = `q${++seq}`;
         const v = validateProposal(raw, ctx, { pid });
@@ -150,6 +155,7 @@ They are looking at the project ${alias} "${pr.name}". "This project", "here" or
         if (!v.ok && v.noop) { noops.push(v.reason); return; }
         if (!v.ok) { dropped++; send("PROPOSAL_DROPPED", { reason: v.reason }); return; }
         proposals.push(v.proposal);
+        if (fromPlan) planned++;
         ctx.proposalsByPid.set(pid, v.proposal);
         if (plan.length) { plan.forEach(s => { if (s.status !== "completed") s.status = "completed"; }); send("STATE_SNAPSHOT", { plan }); }
         send("STATUS", { text: `Drafting change ${proposals.length}…`, phase: "proposing" });

@@ -162,6 +162,10 @@ test("a 'new' project that already exists isn't duplicated; its tasks go to the 
   const t = validateProposal({ type: "create_task", projectId: "p_new_DIP", title: "Set up the environment", why: "x" }, c, { pid: "b" });
   assert.ok(t.ok, t.reason);
   assert.equal(t.proposal.projectId, existing.id);
+  assert.ok(t.proposal.warnings.some((w) => w.includes(existing.name)), "the guess is shown");
+  // a different real name is never quietly moved into that project
+  const other = validateProposal({ type: "create_task", projectId: "Thesis", title: "Read papers", why: "x" }, c, { pid: "c" });
+  assert.equal(other.ok, false, "unknown project still refuses");
 });
 
 test("a made-up id for the one new project in this reply finds that project", () => {

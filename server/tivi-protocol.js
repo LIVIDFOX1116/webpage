@@ -512,13 +512,18 @@ export function validateProposal(raw, ctx, { pid, nested = false } = {}) {
       const ref = o.projectId;
       const key = str(ref, 200).toLowerCase();
       // A "new" project that turned out to exist already (see create_project).
-      const redirect = ctx.projectRedirects && (ctx.projectRedirects.get(key) || (!resolve(ref, "project", ctx) && !ctx.pendingProjects?.get(key) && ctx.lastRedirect));
+      // An invented id ("p_new_DIP") for that project goes there too, with a warning;
+      // a real name that doesn't match ("Thesis") must never be quietly re-routed.
+      const madeUpId = /^p(?:_|\d)|_new\b|^new[_-]/.test(key);
+      const guessed = !!(ctx.projectRedirects && !ctx.projectRedirects.get(key) && madeUpId && !ctx.pendingProjects?.size && !resolve(ref, "project", ctx) && ctx.lastRedirect);
+      const redirect = ctx.projectRedirects && (ctx.projectRedirects.get(key) || (guessed && ctx.lastRedirect));
       const r = redirect ? { id: redirect } : resolve(ref, "project", ctx);
       let projectName;
       if (r) {
         fuzzy(r);
         const pr = getProject(db, u, r.id);
         p.projectId = r.id; projectName = pr.name;
+        if (guessed) warnings.push(`Matched to "${pr.name}"`);
       } else {
         let dep = ctx.pendingProjects && ctx.pendingProjects.get(key);
         // Small models invent an id for the project they just proposed ("p_new_DIP").

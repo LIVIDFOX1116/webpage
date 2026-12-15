@@ -107,6 +107,8 @@ export function expandPlan(raw, { db, userId, aliases, rules, user, now = new Da
   const deadline = str(raw.deadline, 10) || (existing && existing.deadline) || "";
   if (!realDay(deadline)) return { error: "To plan this, TIVI needs the deadline. When is it due?" };
   if (deadline < start) return { error: `The deadline (${deadline}) has already passed.` };
+  // Scheduling walks the calendar day by day, so keep it to a sensible horizon.
+  if (daysBetween(start, deadline) > 366) return { error: `The deadline (${deadline}) is over a year away. Plan it closer to the time, or give a nearer milestone.` };
 
   // Phases and tasks: at most 6 phases, 24 tasks; each task gets an effort in hours.
   const phases = [];
